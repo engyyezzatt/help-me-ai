@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.1
+- Fix `Sign in to Claude.bat` failing with "'.venv\Scripts\python.exe" -c "from' is not
+  recognized": cmd strips quotes inside `for /f`, so the .bat now calls
+  `python -m helpmeai.claude_path`, which needs no quotes.
+
 ## 0.5.0
 - **Use your Claude subscription:** Ask and task suggestions now run through
   Claude Code (bundled via `claude-agent-sdk`) signed in with your Claude

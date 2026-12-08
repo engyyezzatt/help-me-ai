@@ -59,3 +59,14 @@ def test_result_errors_are_friendly(text, status, expected):
     result = SimpleNamespace(result=text, errors=[], api_error_status=status, subtype="error_during_execution")
     reply = sub.SubscriptionAssistant._result_error(result)
     assert reply.error and expected in reply.text
+
+
+def test_sign_in_bat_avoids_quoted_for_f_command():
+    """cmd strips quotes in for /f commands, so the .bat must call a module without quotes."""
+    from pathlib import Path
+
+    bat = (Path(__file__).parent.parent / "Sign in to Claude.bat").read_text()
+    line = next(l for l in bat.splitlines() if l.startswith("for /f"))
+    command = line.split("in (", 1)[1].rsplit(") do", 1)[0]
+    assert '"' not in command
+    assert "-m helpmeai.claude_path" in command
