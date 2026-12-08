@@ -26,7 +26,7 @@ from pathlib import Path
 from typing import Callable
 
 from ..db import Database, ProjectRow
-from ..scanner import IGNORED_DIRS
+from ..scanner import is_ignored_dir
 from .chunker import chunk_text
 from .parsers import extract_text, is_supported
 
@@ -91,7 +91,7 @@ def iter_project_files(root: Path):
     """Yield every supported file in a project, skipping ignored folders."""
     count = 0
     for dirpath, dirnames, filenames in os.walk(root):
-        dirnames[:] = [d for d in dirnames if d not in IGNORED_DIRS and not d.startswith(".")]
+        dirnames[:] = [d for d in dirnames if not is_ignored_dir(d) and not d.startswith(".")]
         for name in filenames:
             path = Path(dirpath) / name
             if is_supported(path):

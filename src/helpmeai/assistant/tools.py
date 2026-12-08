@@ -20,7 +20,7 @@ from typing import Any
 from ..db import Database
 from ..indexer.index import SearchIndex
 from ..indexer.parsers import extract_text
-from ..scanner import IGNORED_DIRS
+from ..scanner import is_ignored_dir
 
 MAX_READ_LINES = 400
 MAX_READ_CHARS = 40_000
@@ -118,7 +118,7 @@ class WorkspaceTools:
         path = Path(raw).expanduser().resolve()
         for root in self.project_roots():
             if path == root or path.is_relative_to(root):
-                if any(part in IGNORED_DIRS for part in path.relative_to(root).parts):
+                if any(is_ignored_dir(part) for part in path.relative_to(root).parts):
                     raise ToolError("That folder is excluded from the workspace.")
                 return path
         raise ToolError("That path is outside the watched projects, so I can't access it.")
@@ -157,7 +157,7 @@ class WorkspaceTools:
             raise ToolError("That is not a folder.")
         entries = []
         for entry in sorted(os.scandir(folder), key=lambda e: (not e.is_dir(), e.name.lower())):
-            if entry.is_dir() and entry.name in IGNORED_DIRS:
+            if entry.is_dir() and is_ignored_dir(entry.name):
                 continue
             entries.append(entry.name + ("/" if entry.is_dir() else ""))
             if len(entries) >= MAX_LIST_ENTRIES:

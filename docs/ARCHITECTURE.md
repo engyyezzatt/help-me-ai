@@ -109,7 +109,8 @@ watched files ──► parsers.py ──► chunker.py ──► index.py (SQLi
 
 * **Parsers** read code and text as UTF-8 (max 2 MB, binary files skipped),
   PDFs with PyMuPDF (a `[page N]` line before each page) and Word files with
-  python-docx (max 50 MB). A file that fails to parse is recorded with its
+  Python's built-in `zipfile` + `xml.etree` (max 50 MB; no lxml, which
+  Windows Application Control can block). A file that fails to parse is recorded with its
   error and doesn't stop indexing.
 * **Incremental:** a file is re-read only when its size or modification time
   changed. Deleted files are dropped from the index.

@@ -62,17 +62,32 @@ def test_parsers_pdf(tmp_path):
     assert "[page 2]" in text and "invoices" in text
 
 
+DOCX_XML = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+  <w:body>
+    <w:p><w:r><w:t>The client wants a </w:t></w:r><w:r><w:t>dark mode.</w:t></w:r></w:p>
+    <w:tbl><w:tr>
+      <w:tc><w:p><w:r><w:t>Deadline</w:t></w:r></w:p></w:tc>
+      <w:tc><w:p><w:r><w:t>March</w:t></w:r></w:p></w:tc>
+    </w:tr></w:tbl>
+  </w:body>
+</w:document>"""
+
+
 def test_parsers_docx(tmp_path):
-    docx = pytest.importorskip("docx")
+    import zipfile
     path = tmp_path / "brief.docx"
-    d = docx.Document()
-    d.add_paragraph("The client wants a dark mode.")
-    table = d.add_table(rows=1, cols=2)
-    table.rows[0].cells[0].text = "Deadline"
-    table.rows[0].cells[1].text = "March"
-    d.save(str(path))
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("word/document.xml", DOCX_XML)
     text = extract_text(path)
-    assert "dark mode" in text and "Deadline | March" in text
+    assert "The client wants a dark mode." in text and "Deadline | March" in text
+
+
+def test_broken_docx_raises_cleanly(tmp_path):
+    path = tmp_path / "bad.docx"
+    path.write_bytes(b"not a zip")
+    with pytest.raises(Exception):
+        extract_text(path)
 
 
 def test_build_match_query_is_safe():
@@ -109,6 +124,15 @@ def test_index_is_incremental(workspace):
     index.index_project(project)
     assert index.search("login") == []
     assert index.stats().files == 2
+
+
+def test_egg_info_is_not_indexed(workspace):
+    root, db, service, project = workspace
+    (root / "shop.egg-info").mkdir()
+    (root / "shop.egg-info" / "requires.txt").write_text("fastapi")
+    index = SearchIndex(db)
+    index.index_project(project)
+    assert index.search("fastapi") == []
 
 
 def test_broken_pdf_is_recorded_not_fatal(workspace):

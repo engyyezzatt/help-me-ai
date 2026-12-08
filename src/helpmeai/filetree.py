@@ -12,7 +12,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from .scanner import IGNORED_DIRS
+from .scanner import is_ignored_dir
 
 MAX_ENTRIES = 3000
 
@@ -29,7 +29,7 @@ def build_tree(root: Path, max_entries: int = MAX_ENTRIES) -> tuple[list[dict], 
         except OSError:
             return []
         dirs = sorted((e for e in entries if e.is_dir(follow_symlinks=False)
-                       and e.name not in IGNORED_DIRS), key=lambda e: e.name.lower())
+                       and not is_ignored_dir(e.name)), key=lambda e: e.name.lower())
         files = sorted((e for e in entries if e.is_file(follow_symlinks=False)),
                        key=lambda e: e.name.lower())
         nodes: list[dict] = []
