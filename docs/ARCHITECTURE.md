@@ -37,7 +37,9 @@ a real desktop window (through `pywebview`). All logic runs locally in Python.
 | `watcher.py` | `ChangeRecorder` (filtering, debouncing, project lookup, logging) and `FolderWatcher` (watchdog observer). |
 | `filetree.py` | Builds the project file tree shown in the UI, capped at 3,000 items. |
 | `indexer/` | Parsers, chunker, FTS5 search index and the background index worker. |
-| `assistant/` | Claude's read-only tools and the conversation loop. |
+| `assistant/` | Claude's read-only tools, `propose_task`, the conversation loop and the project review prompt. |
+| `tasks.py` | Task storage (`TaskStore`) and `claude_code_prompt`. |
+| `ui/tasks_view.py` | Task cards, edit dialog, board, suggestions and the prompt dialog. |
 | `db.py` | SQLite schema and queries. Thread-safe (one shared connection behind a lock). |
 | `service.py` | App logic used by the UI. No UI code, so it is easy to test. |
 | `ui/app.py` | The NiceGUI pages and components. |
@@ -84,6 +86,8 @@ last_modified, scanned_at)`
 `indexed_files(id, project_id, path, rel_path, size, mtime, chunk_count, error)`
 
 `chunks` (FTS5: `text, rel_path, file_id, project_id, start_line, end_line`)
+
+`tasks(id, project_id, title, details, kind, priority, status, source, files, created_at, updated_at)`
 
 Rescans update projects in place (matched by path) so their ids, and their
 activity history, survive. Removing a watched folder deletes its rows (via
@@ -134,7 +138,20 @@ the server-side refusal fallback (`fallbacks: "default"`) on models that
 support it. Settings (key, model, effort) live in `settings.json`. A failed
 turn is rolled back from the history so the next question starts clean.
 
-## Planned additions
+## Tasks (Step 4)
 
-See [ROADMAP.md](ROADMAP.md). Next: a `tasks` table and to-do UI, with Claude
-suggesting tasks and a "copy as Claude Code prompt" button.
+* **States:** `suggested → todo → doing → done`, or `dismissed`. Kinds:
+  task, improvement, bug, follow-up. Priorities: high, medium, low.
+* **Claude suggestions:** `service.suggest_tasks(project_id)` sends Claude a
+  review request with the project's recent activity, uncommitted changes and
+  current tasks. Claude explores with the read-only tools and calls
+  `propose_task` for 3 to 6 ideas, which are saved as `suggested`. The Ask
+  chat can call `propose_task` too.
+* **Hand-off:** `claude_code_prompt(task, project)` builds a prompt with the
+  project path and branch, the task, its details and related files, plus
+  instructions to plan first, stay focused, follow conventions and test.
+* **Safety guard:** `tests/test_safety_guard.py` (see SAFETY.md).
+
+## Ideas for later
+
+See [ROADMAP.md](ROADMAP.md).

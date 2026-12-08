@@ -4,9 +4,9 @@ A friendly desktop assistant that keeps an eye on your project folders and
 helps you follow up on them with Claude. It **reads** your work and helps you
 plan; you keep using Claude Code to make changes.
 
-![Dashboard](docs/images/dashboard-step3.png)
+![Dashboard](docs/images/dashboard-step4.png)
 
-## What it does today (Steps 1 to 3)
+## What it does
 
 - Pick one or more folders to watch.
 - Finds the projects inside them (Python, Node.js, .NET, Go, Rust, Java and more)
@@ -22,8 +22,19 @@ plan; you keep using Claude Code to make changes.
   indexing progress and how many files are indexed.
 - **Ask about my projects:** chat with Claude about your work. Claude searches
   and reads your files (read-only) and lists the files the answer came from.
+- **Tasks:** a to-do board per project (To do, In progress, Done) for tasks,
+  improvements, bugs and follow-ups. Click **Suggest tasks with Claude** and
+  Claude reviews the project and proposes tasks; they wait as suggestions
+  until you approve, edit or dismiss them. Claude can also suggest tasks from
+  the Ask chat.
+- **Hand off to Claude Code:** every task has a **Claude Code prompt** button
+  that builds a ready-to-paste prompt (project, task, details, related files).
 - Remembers your folders and the last 30 days of activity between runs.
-- Never changes your files. See [docs/SAFETY.md](docs/SAFETY.md).
+
+![Tasks](docs/images/tasks-step4.png)
+- **Never changes your files or runs code.** A safety test checks the whole
+  codebase for write, delete and run calls on every test run. See
+  [docs/SAFETY.md](docs/SAFETY.md).
 
 See [docs/ROADMAP.md](docs/ROADMAP.md) for what is coming next.
 

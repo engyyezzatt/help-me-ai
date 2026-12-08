@@ -8,3 +8,4 @@
 - Update `docs/ROADMAP.md`, `docs/ARCHITECTURE.md` and `CHANGELOG.md` when behaviour changes.
 - Claude integration lives in `src/helpmeai/assistant/`. Never add a tool that writes, deletes or runs anything; every path must go through `WorkspaceTools.check_path`.
 - Tests use a fake Claude client (`tests/test_assistant.py`), so `pytest` never calls the real API.
+- `tests/test_safety_guard.py` fails on any new write/delete/run call. Don't weaken it; if a call is truly needed, add it to its allowlist with a reason and document it in `docs/SAFETY.md`.

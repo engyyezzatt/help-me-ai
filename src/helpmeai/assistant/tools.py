@@ -1,8 +1,12 @@
-"""The tools Claude may use. Every one of them is read-only.
+"""The tools Claude may use. None of them can change your projects.
 
 Safety rules (also in ``docs/SAFETY.md``):
 
-* There is no tool that writes, deletes, moves or runs anything.
+* There is no tool that writes, deletes, moves or runs anything in your
+  project folders.
+* The one tool that records anything, ``propose_task``, only adds a row to
+  the app's own database with status ``suggested``. It stays a suggestion
+  until you approve it on the Tasks page.
 * ``read_file`` and ``list_folder`` only accept paths inside a watched
   project. Paths are resolved first, so ``..`` tricks and links that point
   outside are refused.
@@ -21,6 +25,7 @@ from ..db import Database
 from ..indexer.index import SearchIndex
 from ..indexer.parsers import extract_text
 from ..scanner import is_ignored_dir
+from ..tasks import KINDS, PRIORITIES, TaskStore
 
 MAX_READ_LINES = 400
 MAX_READ_CHARS = 40_000
@@ -96,15 +101,59 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
         },
         "strict": True,
     },
+    {
+        "name": "list_tasks",
+        "description": (
+            "List the user's tasks (to-dos, improvements, bugs, follow-ups) with their status. "
+            "Use it to avoid suggesting something that is already on the list."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "project_id": {"type": "integer",
+                               "description": "Only this project's tasks, or 0 for all."},
+            },
+            "required": ["project_id"],
+            "additionalProperties": False,
+        },
+        "strict": True,
+    },
+    {
+        "name": "propose_task",
+        "description": (
+            "Suggest a task for the user's to-do list. It is saved as a *suggestion* that the "
+            "user approves, edits or dismisses; it does not change any files. Use it when the "
+            "user asks for to-dos, next steps or improvements, or when you notice something "
+            "clearly worth following up. Make the title short and actionable, and put the "
+            "why and how in details."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "project_id": {"type": "integer", "description": "Project id from list_projects."},
+                "title": {"type": "string", "description": "Short, actionable title."},
+                "details": {"type": "string",
+                            "description": "Why it matters and what to do, in a few sentences."},
+                "kind": {"type": "string", "enum": list(KINDS)},
+                "priority": {"type": "string", "enum": list(PRIORITIES)},
+                "files": {"type": "array", "items": {"type": "string"},
+                          "description": "Related file paths (absolute), if any."},
+            },
+            "required": ["project_id", "title", "details", "kind", "priority", "files"],
+            "additionalProperties": False,
+        },
+        "strict": True,
+    },
 ]
 
 
 class WorkspaceTools:
     """Runs Claude's tool calls against the user's watched projects."""
 
-    def __init__(self, db: Database, index: SearchIndex):
+    def __init__(self, db: Database, index: SearchIndex, tasks: TaskStore | None = None):
         self.db = db
         self.index = index
+        self.tasks = tasks or TaskStore(db)
 
     # ---- safety -------------------------------------------------------------
 
@@ -180,3 +229,27 @@ class WorkspaceTools:
         end = start + len(chosen) - 1
         footer = f"\n[lines {start}-{end} of {len(lines)}]"
         return body + footer
+
+    def tool_list_tasks(self, project_id: int = 0) -> str:
+        tasks = self.tasks.list(project_id=project_id or None,
+                                statuses=("suggested", "todo", "doing"))
+        if not tasks:
+            return "No open or suggested tasks."
+        return "\n".join(
+            f"- [{t.status}] ({t.kind}, {t.priority}) {t.title}"
+            f"{' - ' + t.project_name if t.project_name else ''}"
+            for t in tasks
+        )
+
+    def tool_propose_task(self, project_id: int, title: str, details: str = "",
+                          kind: str = "task", priority: str = "medium",
+                          files: list[str] | None = None) -> str:
+        if self.db.get_project(project_id) is None:
+            raise ToolError("Unknown project id. Call list_projects first.")
+        try:
+            task = self.tasks.add(title, project_id=project_id, details=details, kind=kind,
+                                  priority=priority, status="suggested", source="claude",
+                                  files=files or [])
+        except ValueError as exc:
+            raise ToolError(str(exc)) from exc
+        return f"Saved suggestion #{task.id}: {task.title}. The user will review it."

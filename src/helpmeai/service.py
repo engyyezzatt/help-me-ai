@@ -23,12 +23,13 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from .assistant.chat import Assistant
+from .assistant.chat import Assistant, Reply, suggestion_request
 from .assistant.tools import WorkspaceTools
 from .config import load_settings
 from .db import Database, FileEvent, ProjectRow, WatchedFolder
 from .indexer.index import IndexStats, SearchIndex
 from .indexer.worker import IndexStatus, IndexWorker
+from .tasks import OPEN_STATUSES, Task, TaskStore, claude_code_prompt
 from .git_info import ChangedFile, changed_files, read_git_info
 from .scanner import scan_folder, summarize_files
 from .watcher import ChangeRecorder, FolderWatcher
@@ -46,6 +47,8 @@ class DashboardStats:
     indexed_files: int
     index_errors: int
     indexing: IndexStatus
+    open_tasks: int
+    suggested_tasks: int
 
 
 class WorkspaceService:
@@ -58,7 +61,8 @@ class WorkspaceService:
         self.index = SearchIndex(db)
         self.index.remove_orphans()
         self.indexer = IndexWorker(db, self.index, on_change=self._bump)
-        self.tools = WorkspaceTools(db, self.index)
+        self.tasks = TaskStore(db)
+        self.tools = WorkspaceTools(db, self.index, self.tasks)
         cutoff = datetime.now(timezone.utc) - timedelta(days=EVENT_RETENTION_DAYS)
         db.prune_events(cutoff.isoformat(timespec="seconds"))
         if watch:
@@ -165,9 +169,55 @@ class WorkspaceService:
         """Start a fresh conversation with the current settings."""
         return Assistant(self.tools, load_settings())
 
+    # ---- tasks ----------------------------------------------------------------
+
+    def task_list(self, project_id: int | None = None,
+                  statuses: tuple[str, ...] | None = None) -> list[Task]:
+        return self.tasks.list(project_id, statuses)
+
+    def add_task(self, title: str, **fields) -> Task:
+        task = self.tasks.add(title, **fields)
+        self._bump()
+        return task
+
+    def update_task(self, task_id: int, **changes) -> Task:
+        task = self.tasks.update(task_id, **changes)
+        self._bump()
+        return task
+
+    def delete_task(self, task_id: int) -> None:
+        self.tasks.delete(task_id)
+        self._bump()
+
+    def task_prompt(self, task_id: int) -> str:
+        task = self.tasks.get(task_id)
+        if task is None:
+            raise ValueError(f"No task {task_id}")
+        project = self.db.get_project(task.project_id) if task.project_id else None
+        return claude_code_prompt(task, project)
+
+    def suggest_tasks(self, project_id: int, on_step=None,
+                      assistant: Assistant | None = None) -> tuple[Reply, list[Task]]:
+        """Ask Claude to review a project and save its ideas as suggestions."""
+        project = self.db.get_project(project_id)
+        if project is None:
+            raise ValueError("Unknown project")
+        before = {t.id for t in self.tasks.list(project_id)}
+        recent = [f"{e.event} {e.rel_path} ({e.at})"
+                  for e in self.db.recent_events(25, project_id)]
+        changes = [f"{c.status} {c.path}" for c in self.git_changes(project_id)][:40]
+        current = [f"[{t.status}] {t.title}" for t in self.tasks.list(project_id)
+                   if t.status != "dismissed"]
+        chat = assistant or self.new_assistant()
+        reply = chat.ask(suggestion_request(project, recent, changes, current), on_step)
+        new = [t for t in self.tasks.list(project_id) if t.id not in before]
+        self._bump()
+        return reply, new
+
     def stats(self) -> DashboardStats:
         projects = self.db.list_projects()
         index_stats = self.index.stats()
+        task_counts = self.tasks.counts()
         midnight = datetime.now().astimezone().replace(hour=0, minute=0, second=0, microsecond=0)
         return DashboardStats(
             projects=len(projects),
@@ -179,4 +229,6 @@ class WorkspaceService:
             indexed_files=index_stats.files,
             index_errors=index_stats.errors,
             indexing=self.indexer.status,
+            open_tasks=sum(n for s, n in task_counts.items() if s in OPEN_STATUSES),
+            suggested_tasks=task_counts.get("suggested", 0),
         )

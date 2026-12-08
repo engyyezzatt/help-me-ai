@@ -5,7 +5,7 @@
 | 1 | Skeleton app and folder scanner | ✅ Done |
 | 2 | Live dashboard | ✅ Done |
 | 3 | Indexing and "Ask about my projects" | ✅ Done |
-| 4 | To-dos, follow-ups and the safety guard | Next |
+| 4 | To-dos, follow-ups and the safety guard | ✅ Done |
 
 ## Step 1. Skeleton app and folder scanner ✅
 Desktop window, pick folders, detect projects and Git repos, store in SQLite.
@@ -26,8 +26,14 @@ Built with a local tool loop: Claude gets four read-only tools (list projects,
 search, list folder, read file) that run on your PC, instead of receiving whole
 projects.
 
-## Step 4. To-dos, follow-ups and the safety guard
+## Step 4. To-dos, follow-ups and the safety guard ✅
 Claude suggests tasks and improvements per project. You approve, edit or
 dismiss them, and can copy any task as a ready-made Claude Code prompt.
 **Done when:** every project has a to-do list you control, and the app has no
 code path that writes to project folders.
+
+## Ideas for later
+- Daily summary: what changed in each project since yesterday, and what's next.
+- Smarter "meaning" search (embeddings) if keyword search falls short.
+- Package as a Windows installer (one-click start, tray icon).
+- Due dates and reminders for tasks.
