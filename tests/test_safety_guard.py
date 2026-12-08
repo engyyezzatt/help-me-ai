@@ -43,6 +43,7 @@ DANGEROUS_FUNCS = {
 # module (relative to src/helpmeai) -> calls it may make, and why that is safe.
 ALLOWLIST = {
     "config.py": {"mkdir", "write_text"},       # creates/writes the app's own data folder only
+    "__main__.py": {"mkdir", "open-for-writing"},  # the log file in the app data folder (pythonw only)
     # only git rev-parse/log/status (READ_ONLY_COMMANDS); shutil.which just finds git on PATH
     "git_info.py": {"subprocess.run", "shutil.which"},
 }

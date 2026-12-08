@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.5.0
+- **Use your Claude subscription:** Ask and task suggestions now run through
+  Claude Code (bundled via `claude-agent-sdk`) signed in with your Claude
+  account. No API key needed. Claude Code's own tools are switched off; Claude
+  only gets the app's read-only tools. API keys remain an option in Settings.
+- **Launchers:** `Start Help Me AI.bat` (first-run setup, then opens with no
+  console window), `Sign in to Claude.bat`, and `Create desktop shortcut.bat`.
+- **App icon** for the window, taskbar and browser tab, with its own taskbar
+  button on Windows.
+- **UI refresh:** new font and colours, softer cards, pill navigation, tile
+  icons, hover effects, and a dark mode (Settings).
+- Errors under `pythonw` go to `%APPDATA%\HelpMeAI\logs\helpmeai.log`.
+
 ## 0.4.0 (Step 4)
 - Tasks: a to-do board per project and across all projects (To do, In
   progress, Done), with kinds (task, improvement, bug, follow-up), priorities,

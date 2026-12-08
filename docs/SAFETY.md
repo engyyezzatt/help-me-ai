@@ -29,6 +29,25 @@ The allowlist today has two entries: `config.py` (creates and writes the app's
 own data folder) and `git_info.py` (runs only `git rev-parse`, `log` and
 `status`, and uses `shutil.which` to find git).
 
+## Using your Claude subscription (Claude Code)
+
+By default the app reaches Claude through Claude Code, signed in with your
+Claude account (`assistant/subscription.py`). Claude Code normally has
+powerful tools, so the app locks it down:
+
+| Lock | Setting |
+| --- | --- |
+| Every built-in Claude Code tool is turned off (no Bash, Write, Edit, Read, web access, ...). | `tools=[]` |
+| The built-ins are also blocked by name, as a second lock. | `disallowed_tools=BLOCKED_BUILTINS` |
+| The only tools are the app's own six, served in-process: list projects, search, list folder, read file, list tasks, propose task. | `mcp_servers`, `allowed_tools` |
+| Anything not pre-approved is denied; nothing waits on a permission prompt. | `permission_mode="dontAsk"` |
+| Your own Claude Code settings, hooks, plugins and CLAUDE.md files are ignored. | `setting_sources=[]` |
+| It runs from the app data folder, not inside a project. | `cwd` |
+
+These are checked by `tests/test_subscription.py::test_options_are_locked_down`.
+Claude Code keeps its own conversation history under your user profile
+(`.claude`), outside your project folders.
+
 ## What is sent to Claude
 
 When you ask a question, the Claude API receives your question, the

@@ -40,45 +40,53 @@ See [docs/ROADMAP.md](docs/ROADMAP.md) for what is coming next.
 
 ## Quick start (Windows)
 
-You need **Python 3.11 or newer** and, for Git details, **Git for Windows**.
+You need **Python 3.11 or newer** (tick "Add python.exe to PATH" when installing)
+and, for Git details, **Git for Windows**.
 
-```powershell
-git clone https://github.com/engyyezzatt/help-me-ai.git
-cd help-me-ai
-python -m venv .venv
-.venv\Scripts\activate
-pip install -e .
-python -m helpmeai
-```
+1. Get the code: `git clone https://github.com/engyyezzatt/help-me-ai.git`
+   (or use the existing folder, e.g. `G:\Help_Me_Project`).
+2. Double-click **`Start Help Me AI.bat`**. The first time it sets everything
+   up (a few minutes); after that the app opens in a couple of seconds with no
+   console window, and with its own icon in the taskbar.
+3. Double-click **`Sign in to Claude.bat`** once and sign in with your Claude
+   account in the browser. This lets **Ask** and **Suggest tasks with Claude**
+   use your Claude subscription. No API key needed.
+4. Optional: double-click **`Create desktop shortcut.bat`** for a "Help Me AI"
+   icon on your desktop. Right-click the app in the taskbar and choose
+   **Pin to taskbar** to keep it there.
 
-A desktop window opens. Click **Add folder**, choose a folder that holds your
-projects, and they appear on the dashboard.
+In the app, click **Add folder** and choose a folder that holds your projects.
 
 ### Connecting Claude
 
-The **Ask** page needs access to the Claude API. Pick one:
+By default the app uses **your Claude subscription** (Pro or Max) through
+Claude Code, which comes bundled with the app. Usage counts against your Claude
+plan, the same as using Claude Code yourself. This is for your personal use:
+if you ever share the app with other people, switch it to API keys, because
+Anthropic doesn't allow apps given to others to use claude.ai sign-in.
 
-- **Easiest:** sign in once with `ant auth login` (the Anthropic CLI). The app
-  picks it up automatically.
-- **Or** create an API key at [platform.claude.com](https://platform.claude.com)
-  and paste it into **Settings** (the gear icon). It is stored only on your PC,
-  in `%APPDATA%\HelpMeAI\settings.json`. Setting the `ANTHROPIC_API_KEY`
-  environment variable also works.
+Prefer an API key? Open **Settings** (gear icon), choose **An Anthropic API
+key**, and paste a key from [platform.claude.com](https://platform.claude.com).
 
-The default model is Claude Opus 5.5. You can switch to Sonnet 5.5 or Haiku 5.5
-in Settings to make answers faster and cheaper. Only the passages Claude asks
-to search or read are sent to the API, not whole projects.
+The default model is Claude Opus 5.5; Sonnet 5.5 and Haiku 5.5 are faster
+choices in Settings. Only the passages Claude asks to search or read are sent,
+never whole projects. Settings also has a **dark mode**.
 
-To open it in your web browser instead (handy for debugging):
+### From a terminal
 
 ```powershell
-python -m helpmeai --browser
+cd G:\Help_Me_Project
+.venv\Scripts\python.exe -m helpmeai            # desktop window
+.venv\Scripts\python.exe -m helpmeai --browser  # in your browser (debugging)
 ```
+
+To update later: `git pull`, then `.venv\Scripts\python.exe -m pip install -e .`
 
 ## Where your data lives
 
-The app keeps its own database in `%APPDATA%\HelpMeAI\helpmeai.db`. Nothing is
-written inside the folders you watch. Delete that folder to reset the app.
+The app keeps its own database, settings and logs in `%APPDATA%\HelpMeAI`.
+Nothing is written inside the folders you watch. Delete that folder to reset the app.
+If the app doesn't open, look in `%APPDATA%\HelpMeAI\logs\helpmeai.log`.
 
 ## Documentation
 
