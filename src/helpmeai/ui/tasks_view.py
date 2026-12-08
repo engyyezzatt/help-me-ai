@@ -11,6 +11,7 @@ from typing import Callable
 
 from nicegui import run, ui
 
+from ..assistant.usage import short_tokens
 from ..service import WorkspaceService
 from ..tasks import KINDS, PRIORITIES, Task
 
@@ -191,6 +192,7 @@ async def suggest_with_claude(service: WorkspaceService, project_id: int,
     if reply.error:
         ui.notify(reply.text, type="negative", multi_line=True, timeout=10000)
     else:
-        ui.notify(f"Claude suggested {len(new)} task{'s' if len(new) != 1 else ''} for {name}. "
+        used = f" ({short_tokens(reply.usage.total_tokens)} tokens)" if reply.usage else ""
+        ui.notify(f"Claude suggested {len(new)} task{'s' if len(new) != 1 else ''} for {name}{used}. "
                   "Review them below.", type="positive")
     refresh()

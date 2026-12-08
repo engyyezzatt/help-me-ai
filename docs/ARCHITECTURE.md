@@ -44,7 +44,12 @@ a real desktop window (through `pywebview`). All logic runs locally in Python.
 | `ui/tasks_view.py` | Task cards, edit dialog, board, suggestions and the prompt dialog. |
 | `db.py` | SQLite schema and queries. Thread-safe (one shared connection behind a lock). |
 | `service.py` | App logic used by the UI. No UI code, so it is easy to test. |
-| `ui/app.py` | The NiceGUI pages and components. |
+| `friendly.py` | Plain-language text for the UI: greeting, time ago, project health, activity grouping. |
+| `assistant/usage.py` | Token usage per question (`Usage`), plan limit (`PlanLimit`) and session totals (`UsageTracker`). |
+| `assistant/claude_login.py` | Checks Claude sign-in (`auth status --json`) and opens the sign-in window (`auth login --claudeai`) with the bundled Claude Code. |
+| `ui/shell.py` | Theme (CSS, dark mode), sidebar navigation, watched folders, Claude panel and Settings. |
+| `ui/usage_view.py` | The usage bar and the per-answer token line on the Ask page. |
+| `ui/app.py` | The NiceGUI pages: Home, project, Tasks and Ask Claude. |
 
 ## How a project is detected
 
@@ -155,6 +160,22 @@ turn is rolled back from the history so the next question starts clean.
 
 Settings (`settings.json`): `provider` (`subscription` or `api_key`),
 `api_key`, `model`, `effort`, `theme`.
+
+## Usage and the context bar
+
+Both backends return a `Usage` with every `Reply`:
+
+* **Subscription:** `SubscriptionAssistant` keeps the `usage` of each Claude
+  Code `AssistantMessage` (one per model call, de-duplicated by message id),
+  then takes the totals from the `ResultMessage` (`usage`, `model_usage`
+  context window, `total_cost_usd`). Claude Code's `RateLimitEvent` becomes a
+  `PlanLimit` (5-hour or weekly window, % used, reset time) when it is sent.
+* **API key:** `Assistant` adds `response.usage` from each call.
+
+`Usage.context_tokens` is the size of the conversation at the last call
+(input + cache + output), shown against the model's context window (1M tokens
+for Opus, Sonnet and Haiku 5.5). `service.record_usage(reply)` adds each reply
+to `service.usage` (session total and latest plan limit) for the sidebar.
 
 ## Desktop launch
 

@@ -46,7 +46,12 @@ ALLOWLIST = {
     "__main__.py": {"mkdir", "open-for-writing"},  # the log file in the app data folder (pythonw only)
     # only git rev-parse/log/status (READ_ONLY_COMMANDS); shutil.which just finds git on PATH
     "git_info.py": {"subprocess.run", "shutil.which"},
+    # runs only the app's bundled Claude Code with ALLOWED_COMMANDS:
+    # `auth status --json` (read-only) and `auth login --claudeai` (sign-in window)
+    "assistant/claude_login.py": {"subprocess.run", "subprocess.Popen"},
 }
+# Modules that may import subprocess or shutil (each is on the allowlist above).
+PROCESS_MODULES = {"git_info.py", "assistant/claude_login.py"}
 
 
 def call_name(node: ast.Call) -> str | None:
@@ -90,7 +95,7 @@ def test_no_dangerous_imports():
             if isinstance(node, (ast.Import, ast.ImportFrom)):
                 names = [a.name for a in node.names] + [getattr(node, "module", None) or ""]
                 if "shutil" in names or "subprocess" in names:
-                    assert rel == "git_info.py", f"{rel} imports subprocess"
+                    assert rel in PROCESS_MODULES, f"{rel} imports subprocess"
 
 
 def snapshot(root: Path) -> dict[str, str]:

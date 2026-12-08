@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.6.0
+- **Friendlier UI:** a sidebar with Home, Tasks and Ask Claude, your watched
+  folders and a Claude panel; a greeting with a plain-language summary and
+  quick actions; colourful tiles; project cards with avatars and a clear Git
+  status line; a "What changed" timeline grouped by day; chat bubbles and
+  example question cards on Ask; a one-click dark mode switch.
+- **Usage bar:** each answer shows the tokens it used. Under the chat box:
+  last question's tokens, conversation context used (of 1M), and your Claude
+  plan's 5-hour or weekly limit with its reset time when Claude Code reports
+  it. The sidebar shows the session total. Suggest tasks shows its tokens too.
+- **Sign in to Claude from the app:** the sidebar shows whether Claude is
+  connected and has a Sign in button (runs the bundled `claude auth login
+  --claudeai`).
+
 ## 0.5.1
 - Fix `Sign in to Claude.bat` failing with "'.venv\Scripts\python.exe" -c "from' is not
   recognized": cmd strips quotes inside `for /f`, so the .bat now calls

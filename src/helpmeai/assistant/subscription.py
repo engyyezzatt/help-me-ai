@@ -34,6 +34,7 @@ from typing import Any, Callable
 from ..config import Settings, app_data_dir
 from .chat import SYSTEM_PROMPT, Reply, Source, describe_step
 from .tools import TOOL_DEFINITIONS, ToolError, WorkspaceTools
+from .usage import plan_limit_from_event, usage_from_claude_code
 
 log = logging.getLogger(__name__)
 
@@ -46,9 +47,9 @@ BLOCKED_BUILTINS = [
     "Skill", "SlashCommand", "ExitPlanMode", "Monitor", "CronCreate",
 ]
 NOT_SIGNED_IN = (
-    "Claude isn't signed in yet. Close this window, double-click **Sign in to Claude.bat** "
-    "in the Help Me AI folder and sign in with your Claude account, then try again. "
-    "(You only need to do this once.)"
+    "Claude isn't signed in yet. Click **Sign in to Claude** in the sidebar (or double-click "
+    "**Sign in to Claude.bat** in the Help Me AI folder), sign in with your Claude account, "
+    "then ask again. You only need to do this once."
 )
 
 
@@ -138,6 +139,10 @@ class SubscriptionAssistant:
 
     async def _ask(self, question: str, on_step) -> Reply:
         from claude_agent_sdk import AssistantMessage, ResultMessage, TextBlock, query
+        try:
+            from claude_agent_sdk import RateLimitEvent
+        except ImportError:  # older SDKs
+            RateLimitEvent = ()
 
         reply = Reply(text="")
         seen: set[str] = set()
@@ -154,18 +159,31 @@ class SubscriptionAssistant:
         server = build_server(self.tools, on_call)
         options = build_options(self.settings, server, self.session_id, self.system_prompt)
         texts: list[str] = []
+        call_usages: dict[str, dict] = {}  # one entry per model call (by message id)
         result = None
+        plan = None
         async for message in query(prompt=question, options=options):
             if isinstance(message, AssistantMessage):
                 texts.extend(b.text for b in message.content if isinstance(b, TextBlock))
+                if message.usage and message.parent_tool_use_id is None:
+                    # Claude Code sends one message per content block, with the
+                    # same id and usage, so keep one entry per model call.
+                    call_usages[message.message_id or str(len(call_usages))] = message.usage
+            elif RateLimitEvent and isinstance(message, RateLimitEvent):
+                plan = plan_limit_from_event(message.rate_limit_info)
             elif isinstance(message, ResultMessage):
                 result = message
 
         if result is None:
             reply.text, reply.error = "Claude didn't return an answer.", True
+            reply.plan = plan
             return reply
         if result.is_error:
-            return self._result_error(result)
+            failed = self._result_error(result)
+            failed.plan = plan
+            return failed
+        reply.usage = usage_from_claude_code(list(call_usages.values()), result)
+        reply.plan = plan
         self.session_id = result.session_id
         reply.text = (result.result or (texts[-1] if texts else "")).strip() or "(No answer.)"
         return reply
