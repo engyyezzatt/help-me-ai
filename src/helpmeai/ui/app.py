@@ -30,6 +30,9 @@ from ..git_info import status_label
 from ..service import WorkspaceService
 from . import tasks_view
 
+ASSETS = Path(__file__).resolve().parent.parent / "assets"
+app.add_static_files("/assets", ASSETS)
+
 service = WorkspaceService(Database(database_path()))
 app.on_startup(service.start_watching)
 app.on_shutdown(service.stop_watching)
@@ -86,16 +89,59 @@ def live_refresh(*views) -> None:
     ui.timer(REFRESH_SECONDS, tick)
 
 
+THEME_CSS = """
+<style>
+  :root { --hm-bg: #f5f6fb; --hm-card: #ffffff; --hm-border: #e6e8f0; }
+  body.body--dark { --hm-bg: #12131a; --hm-card: #1c1d26; --hm-border: #2b2d3a; }
+  body { font-family: "Segoe UI Variable Text", "Segoe UI", Inter, system-ui, sans-serif;
+         background: var(--hm-bg) !important; }
+  .q-card { border-radius: 14px !important; background: var(--hm-card);
+            box-shadow: 0 1px 2px rgba(20, 20, 50, .06), 0 1px 8px rgba(20, 20, 50, .04) !important;
+            border: 1px solid var(--hm-border); }
+  .hm-header { background: color-mix(in srgb, var(--hm-card) 85%, transparent) !important;
+               backdrop-filter: blur(10px); border-bottom: 1px solid var(--hm-border);
+               color: #1f2937; }
+  body.body--dark .hm-header { color: #e5e7eb; }
+  .hm-nav .q-btn { border-radius: 999px; text-transform: none; font-weight: 500; }
+  .hm-nav .hm-active { background: rgba(91, 91, 214, .12); }
+  .hm-hover { transition: transform .12s ease, box-shadow .12s ease; }
+  .hm-hover:hover { transform: translateY(-2px);
+                    box-shadow: 0 6px 20px rgba(60, 60, 140, .14) !important; }
+  .hm-tile-icon { width: 40px; height: 40px; border-radius: 12px; display: flex;
+                  align-items: center; justify-content: center;
+                  background: rgba(91, 91, 214, .12); }
+  .q-drawer { background: var(--hm-card) !important; }
+  .q-btn { text-transform: none; }
+</style>
+"""
+
+
+def apply_theme() -> None:
+    """Shared look for every page: font, colours, cards and dark mode."""
+    ui.add_head_html(THEME_CSS)
+    ui.colors(primary="#5b5bd6", secondary="#8b5cf6", accent="#22c55e")
+    ui.dark_mode(load_settings().theme == "dark")
+
+
 def settings_dialog() -> None:
-    """Let the user set their API key, model and effort."""
+    """Choose how to reach Claude (subscription or API key), model, effort and theme."""
     current = load_settings()
-    with ui.dialog() as dialog, ui.card().classes("w-[480px]"):
-        ui.label("Settings").classes("text-lg font-medium")
-        key = ui.input("Anthropic API key", value=current.api_key, password=True,
-                       password_toggle_button=True).classes("w-full")
-        ui.label("Leave empty to use the ANTHROPIC_API_KEY environment variable or "
-                 "an `ant auth login` sign-in. The key is stored only on this computer, "
-                 "in the app data folder.").classes("text-xs text-grey-7")
+    with ui.dialog() as dialog, ui.card().classes("w-[520px] max-w-full gap-3"):
+        ui.label("Settings").classes("text-lg font-semibold")
+        ui.label("Connect to Claude").classes("text-sm font-medium")
+        provider = ui.radio({"subscription": "My Claude subscription (recommended)",
+                             "api_key": "An Anthropic API key"},
+                            value=current.provider).props("dense")
+        with ui.column().classes("w-full gap-1").bind_visibility_from(
+                provider, "value", value="subscription"):
+            ui.label("Uses your Claude plan through Claude Code. Sign in once by double-clicking "
+                     "\"Sign in to Claude.bat\" in the Help Me AI folder.").classes("text-xs text-grey-7")
+        with ui.column().classes("w-full gap-1").bind_visibility_from(
+                provider, "value", value="api_key"):
+            key = ui.input("Anthropic API key", value=current.api_key, password=True,
+                           password_toggle_button=True).classes("w-full")
+            ui.label("Leave empty to use the ANTHROPIC_API_KEY environment variable. The key is "
+                     "stored only on this computer.").classes("text-xs text-grey-7")
         model = ui.select(
             {"claude-opus-5-5": "Claude Opus 5.5 (recommended)",
              "claude-sonnet-5-5": "Claude Sonnet 5.5 (faster, cheaper)",
@@ -104,9 +150,13 @@ def settings_dialog() -> None:
         effort = ui.select({"low": "Low", "medium": "Medium", "high": "High"},
                            value=current.effort if current.effort in {"low", "medium", "high"} else "medium",
                            label="Thinking effort").classes("w-full")
+        ui.label("Appearance").classes("text-sm font-medium")
+        theme = ui.toggle({"light": "Light", "dark": "Dark"}, value=current.theme)
 
         def save() -> None:
-            save_settings(Settings(api_key=key.value.strip(), model=model.value, effort=effort.value))
+            save_settings(Settings(provider=provider.value, api_key=key.value.strip(),
+                                   model=model.value, effort=effort.value, theme=theme.value))
+            ui.dark_mode(theme.value == "dark")
             ui.notify("Settings saved. New chats will use them.", type="positive")
             dialog.close()
 
@@ -117,24 +167,26 @@ def settings_dialog() -> None:
 
 
 def page_header(back: bool = False, active: str = "dashboard") -> None:
-    ui.colors(primary="#5b5bd6")
-    with ui.header().classes("items-center bg-white text-black shadow-sm"):
+    apply_theme()
+    with ui.header().classes("hm-header items-center px-4 py-2"):
         if back:
             ui.button(icon="arrow_back", on_click=lambda: ui.navigate.to("/")) \
                 .props("flat round").tooltip("Back to dashboard")
-        ui.icon("auto_awesome", size="md").classes("text-primary")
-        ui.label("Help Me AI").classes("text-xl font-semibold mr-6")
+        ui.image("/assets/icon-256.png").classes("w-8 h-8")
+        ui.label("Help Me AI").classes("text-lg font-semibold mr-6")
         waiting = service.tasks.counts().get("suggested", 0)
-        for key, label, icon, target in (("dashboard", "Dashboard", "dashboard", "/"),
-                                         ("tasks", "Tasks", "checklist", "/tasks"),
-                                         ("ask", "Ask", "forum", "/ask")):
-            btn = ui.button(label, icon=icon, on_click=lambda t=target: ui.navigate.to(t)).props("flat")
-            if key == active:
-                btn.classes("bg-indigo-1")
-            if key == "tasks" and waiting:
-                with btn:
-                    ui.badge(str(waiting), color="red").props("floating").tooltip(
-                        "Suggestions waiting for review")
+        with ui.row().classes("hm-nav gap-1"):
+            for key, label, icon, target in (("dashboard", "Dashboard", "space_dashboard", "/"),
+                                             ("tasks", "Tasks", "checklist", "/tasks"),
+                                             ("ask", "Ask", "forum", "/ask")):
+                btn = ui.button(label, icon=icon, on_click=lambda t=target: ui.navigate.to(t)) \
+                    .props("flat no-caps")
+                if key == active:
+                    btn.classes("hm-active")
+                if key == "tasks" and waiting:
+                    with btn:
+                        ui.badge(str(waiting), color="red").props("floating").tooltip(
+                            "Suggestions waiting for review")
         ui.space()
         ui.button("Rescan all", icon="refresh", on_click=rescan_all).props("flat")
         ui.button(icon="settings", on_click=settings_dialog).props("flat round").tooltip("Settings")
@@ -157,7 +209,8 @@ def activity_row(e: FileEvent, show_project: bool = True) -> None:
 def stat_tile(label: str, value: str, icon: str) -> None:
     with ui.card().classes("min-w-32 grow"):
         with ui.row().classes("items-center no-wrap gap-3"):
-            ui.icon(icon, size="md").classes("text-primary")
+            with ui.element("div").classes("hm-tile-icon shrink-0"):
+                ui.icon(icon, size="sm").classes("text-primary")
             with ui.column().classes("gap-0"):
                 ui.label(value).classes("text-2xl font-semibold")
                 ui.label(label).classes("text-xs text-grey-7")
@@ -168,11 +221,11 @@ def stats_view() -> None:
     s = service.stats()
     with ui.grid().classes("w-full gap-4 grid-cols-3 xl:grid-cols-6"):
         stat_tile("Projects", str(s.projects), "folder_special")
-        stat_tile("Git repositories", str(s.git_repos), "commit")
-        stat_tile("File changes today", str(s.changes_today), "bolt")
-        stat_tile("Uncommitted files", str(s.uncommitted_files), "pending_actions")
+        stat_tile("Git repos", str(s.git_repos), "commit")
+        stat_tile("Changes today", str(s.changes_today), "bolt")
+        stat_tile("Uncommitted", str(s.uncommitted_files), "pending_actions")
         stat_tile("Indexed files", f"{s.indexed_files:,}", "manage_search")
-        stat_tile(f"Open tasks · {s.suggested_tasks} to review" if s.suggested_tasks else "Open tasks",
+        stat_tile(f"Open tasks (+{s.suggested_tasks} new)" if s.suggested_tasks else "Open tasks",
                   str(s.open_tasks), "checklist")
     with ui.row().classes("items-center gap-4 text-xs text-grey-7"):
         with ui.row().classes("items-center gap-1"):
@@ -192,7 +245,7 @@ def stats_view() -> None:
 
 
 def project_card(p: ProjectRow) -> None:
-    with ui.card().classes("w-full cursor-pointer hover:shadow-lg") \
+    with ui.card().classes("w-full cursor-pointer hm-hover") \
             .on("click", lambda p=p: ui.navigate.to(f"/project/{p.id}")):
         with ui.row().classes("items-center w-full no-wrap"):
             ui.icon(KIND_ICONS.get(p.kinds[0], "folder_open"), size="md").classes("text-primary")
@@ -316,7 +369,7 @@ async def rescan_all() -> None:
 @ui.page("/")
 def index() -> None:
     page_header()
-    with ui.left_drawer(value=True, bordered=True).classes("bg-grey-1").props("width=300"):
+    with ui.left_drawer(value=True, bordered=True).props("width=300"):
         ui.label("Watched folders").classes("text-base font-medium")
         ui.button("Add folder", icon="create_new_folder", on_click=pick_folder) \
             .classes("w-full my-2")
@@ -555,8 +608,12 @@ def ask_page() -> None:
 
 
 def run_app(native: bool = True) -> None:
+    if native:
+        # Window and taskbar icon (Windows uses the .ico).
+        app.native.start_args["icon"] = str(ASSETS / "icon.ico")
     ui.run(
         title="Help Me AI",
+        favicon=ASSETS / "icon-256.png",
         native=native,
         window_size=(1280, 820) if native else None,
         reload=False,

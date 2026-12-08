@@ -48,14 +48,19 @@ DEFAULT_MODEL = "claude-opus-5-5"
 class Settings:
     """Settings the user can change in the app.
 
-    ``api_key`` may be left empty: the Anthropic SDK then uses the
-    ``ANTHROPIC_API_KEY`` environment variable or an ``ant auth login``
-    sign-in instead.
+    ``provider`` chooses how the app reaches Claude:
+
+    * ``"subscription"`` (default): your Claude subscription, through the
+      Claude Code sign-in (see ``assistant/subscription.py``).
+    * ``"api_key"``: the Claude API with ``api_key``. If that is empty the
+      Anthropic SDK uses ``ANTHROPIC_API_KEY`` or an ``ant auth login`` sign-in.
     """
 
+    provider: str = "subscription"  # subscription | api_key
     api_key: str = ""
     model: str = DEFAULT_MODEL
     effort: str = "medium"  # low | medium | high | xhigh | max
+    theme: str = "light"  # light | dark
 
 
 def settings_path() -> Path:

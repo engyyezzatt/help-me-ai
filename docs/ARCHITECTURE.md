@@ -39,6 +39,8 @@ a real desktop window (through `pywebview`). All logic runs locally in Python.
 | `indexer/` | Parsers, chunker, FTS5 search index and the background index worker. |
 | `assistant/` | Claude's read-only tools, `propose_task`, the conversation loop and the project review prompt. |
 | `tasks.py` | Task storage (`TaskStore`) and `claude_code_prompt`. |
+| `assistant/subscription.py` | Claude through Claude Code with the user's subscription (locked-down options). |
+| `assets/` | App icon (`icon.ico`, `icon-256.png`). |
 | `ui/tasks_view.py` | Task cards, edit dialog, board, suggestions and the prompt dialog. |
 | `db.py` | SQLite schema and queries. Thread-safe (one shared connection behind a lock). |
 | `service.py` | App logic used by the UI. No UI code, so it is easy to test. |
@@ -137,6 +139,32 @@ Defaults: model `claude-opus-5-5`, effort `medium`, `max_tokens` 16,000, and
 the server-side refusal fallback (`fallbacks: "default"`) on models that
 support it. Settings (key, model, effort) live in `settings.json`. A failed
 turn is rolled back from the history so the next question starts clean.
+
+## Two ways to reach Claude
+
+`service.new_assistant()` returns one of two classes with the same `ask()`:
+
+* `SubscriptionAssistant` (`assistant/subscription.py`, default): runs Claude
+  Code through `claude-agent-sdk` (the Claude Code binary is bundled with the
+  package), signed in with the user's Claude account via
+  `Sign in to Claude.bat` (`claude auth login --claudeai`). The app's tools are
+  wrapped with `@tool` and served by `create_sdk_mcp_server`; Claude Code's
+  own tools are switched off (see SAFETY.md). Follow-up questions resume the
+  same Claude Code session.
+* `Assistant` (`assistant/chat.py`): the Claude API tool loop with an API key.
+
+Settings (`settings.json`): `provider` (`subscription` or `api_key`),
+`api_key`, `model`, `effort`, `theme`.
+
+## Desktop launch
+
+* `Start Help Me AI.bat` creates `.venv` and installs the app on first run,
+  then starts `pythonw -m helpmeai` (no console window).
+* Under `pythonw`, `__main__.py` sends output to
+  `%APPDATA%\HelpMeAI\logs\helpmeai.log` and sets a Windows AppUserModelID so
+  the app gets its own taskbar button. `run_app` passes `assets/icon.ico` to
+  pywebview for the window and taskbar icon.
+* `Create desktop shortcut.bat` makes a desktop shortcut with the same icon.
 
 ## Tasks (Step 4)
 

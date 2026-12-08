@@ -165,9 +165,17 @@ class WorkspaceService:
     def index_stats(self, project_id: int | None = None) -> IndexStats:
         return self.index.stats(project_id)
 
-    def new_assistant(self) -> Assistant:
-        """Start a fresh conversation with the current settings."""
-        return Assistant(self.tools, load_settings())
+    def new_assistant(self):
+        """Start a fresh conversation with the current settings.
+
+        Uses the Claude subscription (Claude Code sign-in) by default, or the
+        Claude API when Settings say so. Both have the same ``ask`` method.
+        """
+        settings = load_settings()
+        if settings.provider == "api_key":
+            return Assistant(self.tools, settings)
+        from .assistant.subscription import SubscriptionAssistant
+        return SubscriptionAssistant(self.tools, settings)
 
     # ---- tasks ----------------------------------------------------------------
 
@@ -197,7 +205,7 @@ class WorkspaceService:
         return claude_code_prompt(task, project)
 
     def suggest_tasks(self, project_id: int, on_step=None,
-                      assistant: Assistant | None = None) -> tuple[Reply, list[Task]]:
+                      assistant=None) -> tuple[Reply, list[Task]]:
         """Ask Claude to review a project and save its ideas as suggestions."""
         project = self.db.get_project(project_id)
         if project is None:
