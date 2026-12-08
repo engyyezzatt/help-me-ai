@@ -1,0 +1,28 @@
+# Roadmap
+
+| Step | Goal | Status |
+| --- | --- | --- |
+| 1 | Skeleton app and folder scanner | ✅ Done |
+| 2 | Live dashboard | Next |
+| 3 | Indexing and "Ask about my projects" | Planned |
+| 4 | To-dos, follow-ups and the safety guard | Planned |
+
+## Step 1. Skeleton app and folder scanner ✅
+Desktop window, pick folders, detect projects and Git repos, store in SQLite.
+**Done when:** you can add or remove folders and see your projects listed.
+
+## Step 2. Live dashboard
+Watch for file changes with `watchdog`. Show each project's file tree, a
+recent activity feed, Git status and indexing progress.
+**Done when:** editing a file in VS Code shows up on the dashboard within seconds.
+
+## Step 3. Indexing and "Ask about my projects"
+Parse code, Markdown, PDFs (PyMuPDF) and Word docs into chunks, search with
+SQLite FTS5, and send the best matches to Claude, which answers with sources.
+**Done when:** "what does the login flow do in project X?" gets a sourced answer.
+
+## Step 4. To-dos, follow-ups and the safety guard
+Claude suggests tasks and improvements per project. You approve, edit or
+dismiss them, and can copy any task as a ready-made Claude Code prompt.
+**Done when:** every project has a to-do list you control, and the app has no
+code path that writes to project folders.
