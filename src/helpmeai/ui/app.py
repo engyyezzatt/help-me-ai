@@ -5,6 +5,9 @@ Pages:
 * ``/`` Dashboard: summary tiles, project cards, and a live activity feed.
 * ``/project/{id}``: one project's file tree, uncommitted Git changes and
   recent activity.
+* ``/ask``: chat with Claude about your projects, with sources.
+
+The header has a Settings dialog for the Anthropic API key and model.
 
 Every page has a 2-second timer that asks the service for changed projects
 and redraws when ``service.version`` moves. Slow work (scanning, git) runs in
@@ -18,7 +21,7 @@ from pathlib import Path
 
 from nicegui import app, run, ui
 
-from ..config import database_path
+from ..config import Settings, database_path, load_settings, save_settings
 from ..db import Database, FileEvent, ProjectRow
 from ..filetree import build_tree
 from ..git_info import status_label
@@ -80,16 +83,52 @@ def live_refresh(*views) -> None:
     ui.timer(REFRESH_SECONDS, tick)
 
 
-def page_header(back: bool = False) -> None:
+def settings_dialog() -> None:
+    """Let the user set their API key, model and effort."""
+    current = load_settings()
+    with ui.dialog() as dialog, ui.card().classes("w-[480px]"):
+        ui.label("Settings").classes("text-lg font-medium")
+        key = ui.input("Anthropic API key", value=current.api_key, password=True,
+                       password_toggle_button=True).classes("w-full")
+        ui.label("Leave empty to use the ANTHROPIC_API_KEY environment variable or "
+                 "an `ant auth login` sign-in. The key is stored only on this computer, "
+                 "in the app data folder.").classes("text-xs text-grey-7")
+        model = ui.select(
+            {"claude-opus-5-5": "Claude Opus 5.5 (recommended)",
+             "claude-sonnet-5-5": "Claude Sonnet 5.5 (faster, cheaper)",
+             "claude-haiku-5-5": "Claude Haiku 5.5 (fastest, cheapest)"},
+            value=current.model, label="Model").classes("w-full")
+        effort = ui.select({"low": "Low", "medium": "Medium", "high": "High"},
+                           value=current.effort if current.effort in {"low", "medium", "high"} else "medium",
+                           label="Thinking effort").classes("w-full")
+
+        def save() -> None:
+            save_settings(Settings(api_key=key.value.strip(), model=model.value, effort=effort.value))
+            ui.notify("Settings saved. New chats will use them.", type="positive")
+            dialog.close()
+
+        with ui.row().classes("justify-end w-full"):
+            ui.button("Cancel", on_click=dialog.close).props("flat")
+            ui.button("Save", on_click=save)
+    dialog.open()
+
+
+def page_header(back: bool = False, active: str = "dashboard") -> None:
     ui.colors(primary="#5b5bd6")
     with ui.header().classes("items-center bg-white text-black shadow-sm"):
         if back:
             ui.button(icon="arrow_back", on_click=lambda: ui.navigate.to("/")) \
                 .props("flat round").tooltip("Back to dashboard")
         ui.icon("auto_awesome", size="md").classes("text-primary")
-        ui.label("Help Me AI").classes("text-xl font-semibold")
+        ui.label("Help Me AI").classes("text-xl font-semibold mr-6")
+        for key, label, icon, target in (("dashboard", "Dashboard", "dashboard", "/"),
+                                         ("ask", "Ask", "forum", "/ask")):
+            btn = ui.button(label, icon=icon, on_click=lambda t=target: ui.navigate.to(t)).props("flat")
+            if key == active:
+                btn.classes("bg-indigo-1")
         ui.space()
         ui.button("Rescan all", icon="refresh", on_click=rescan_all).props("flat")
+        ui.button(icon="settings", on_click=settings_dialog).props("flat round").tooltip("Settings")
 
 
 def activity_row(e: FileEvent, show_project: bool = True) -> None:
@@ -123,13 +162,22 @@ def stats_view() -> None:
         stat_tile("Git repositories", str(s.git_repos), "commit")
         stat_tile("File changes today", str(s.changes_today), "bolt")
         stat_tile("Uncommitted files", str(s.uncommitted_files), "pending_actions")
+        stat_tile("Indexed files", f"{s.indexed_files:,}", "manage_search")
     with ui.row().classes("items-center gap-4 text-xs text-grey-7"):
         with ui.row().classes("items-center gap-1"):
             ui.icon("circle", size="10px").classes("text-green-6" if s.watching else "text-grey-5")
             ui.label("Watching for changes" if s.watching else "Not watching")
         with ui.row().classes("items-center gap-1"):
-            ui.icon("manage_search", size="xs")
-            ui.label("Search index: not built yet (coming in Step 3)")
+            st = s.indexing
+            if st.state == "indexing":
+                ui.spinner(size="xs")
+                progress = f" ({st.done:,} of {st.total:,} files)" if st.total else ""
+                ui.label(f"Indexing {st.project}{progress}")
+            else:
+                ui.icon("check_circle", size="xs").classes("text-green-6")
+                ui.label("Search index up to date")
+            if s.index_errors:
+                ui.label(f"· {plural(s.index_errors, 'file')} couldn't be read").classes("text-orange-8")
 
 
 def project_card(p: ProjectRow) -> None:
@@ -159,6 +207,9 @@ def project_card(p: ProjectRow) -> None:
                     changed = p.git_changed_files or 0
                     ui.label(plural(changed, "file")).classes(
                         "text-orange-8" if changed else "text-green-8")
+            with ui.column().classes("gap-1"):
+                ui.label("Indexed").classes("text-xs text-grey-7")
+                ui.label(f"{service.index_stats(p.id).files:,} files")
         if p.is_git and p.git_last_commit_msg:
             ui.label(
                 f"Last commit {time_ago(p.git_last_commit_at)}: {p.git_last_commit_msg}"
@@ -283,7 +334,7 @@ def index() -> None:
 
 @ui.page("/project/{project_id}")
 def project_page(project_id: int) -> None:
-    page_header(back=True)
+    page_header(back=True, active="")
     p = service.project(project_id)
     if p is None:
         ui.label("This project is no longer being watched.").classes("p-8 text-grey-7")
@@ -344,6 +395,96 @@ def project_page(project_id: int) -> None:
             with ui.tab_panel(activity_tab):
                 activity()
     live_refresh(summary, changes, activity)
+
+
+# ---- ask ------------------------------------------------------------------------------
+
+EXAMPLE_QUESTIONS = (
+    "What does each of my projects do?",
+    "What changed recently, and what should I follow up on?",
+    "Summarise the requirements in the docs and PDFs.",
+    "Where is the configuration loaded, and how?",
+)
+
+
+@ui.page("/ask")
+def ask_page() -> None:
+    page_header(active="ask")
+    assistant = {"chat": service.new_assistant()}
+
+    def new_chat() -> None:
+        assistant["chat"] = service.new_assistant()
+        messages.clear()
+        with messages:
+            intro()
+
+    def intro() -> None:
+        with ui.column().classes("items-center w-full mt-8 gap-3 text-grey-8"):
+            ui.icon("forum", size="xl").classes("text-primary")
+            ui.label("Ask anything about your watched projects.").classes("text-lg")
+            ui.label("Claude searches and reads your files (read-only) and tells you "
+                     "which files the answer came from.").classes("text-sm text-grey-7")
+            with ui.row().classes("gap-2 justify-center"):
+                for q in EXAMPLE_QUESTIONS:
+                    ui.chip(q, on_click=lambda q=q: send(q)).props("clickable outline color=primary")
+
+    async def send(question: str | None = None) -> None:
+        question = (question or box.value or "").strip()
+        if not question:
+            return
+        box.value = ""
+        send_btn.disable()
+        if not assistant["chat"].messages:
+            messages.clear()
+        with messages:
+            ui.chat_message(question, name="You", sent=True).classes("w-full")
+            with ui.chat_message(name="Help Me AI").classes("w-full") as bubble:
+                status = ui.label("Thinking...").classes("text-sm text-grey-7")
+                spinner = ui.spinner("dots", size="lg")
+        steps: list[str] = []
+
+        def on_step(step: str) -> None:
+            steps.append(step)
+
+        def show_progress() -> None:
+            if steps:
+                status.text = steps[-1] + "..."
+
+        timer = ui.timer(0.5, show_progress)
+        reply = await run.io_bound(assistant["chat"].ask, question, on_step)
+        timer.cancel()
+        status.delete()
+        spinner.delete()
+        with bubble:
+            ui.markdown(reply.text).classes("text-red-8" if reply.error else "")
+            if reply.sources:
+                with ui.expansion(f"Sources ({len(reply.sources)})", icon="description") \
+                        .classes("text-sm w-full"):
+                    for src in reply.sources[:12]:
+                        ui.label(src.label).classes("text-xs break-all")
+            if reply.steps:
+                with ui.expansion(f"What I looked at ({len(reply.steps)} steps)", icon="checklist") \
+                        .classes("text-sm w-full"):
+                    for step in reply.steps:
+                        ui.label(step).classes("text-xs break-all")
+        send_btn.enable()
+        scroller.scroll_to(percent=1.0)
+
+    with ui.column().classes("w-full max-w-4xl mx-auto p-4 gap-2 h-[calc(100vh-80px)]"):
+        with ui.row().classes("items-center w-full"):
+            ui.label("Ask about my projects").classes("text-2xl font-semibold")
+            ui.space()
+            ui.button("New chat", icon="add_comment", on_click=new_chat).props("flat")
+        with ui.scroll_area().classes("grow w-full border border-grey-4 rounded") as scroller:
+            messages = ui.column().classes("w-full p-2")
+            with messages:
+                intro()
+        with ui.row().classes("w-full items-center no-wrap"):
+            box = ui.input(placeholder="Ask a question about your projects...") \
+                .classes("grow").props("outlined dense").on("keydown.enter", lambda: send())
+            send_btn = ui.button(icon="send", on_click=lambda: send()).props("round")
+        ui.label("Read-only: Claude can search and read files in watched folders, "
+                 "but can't change anything.").classes("text-xs text-grey-7")
 
 
 def run_app(native: bool = True) -> None:

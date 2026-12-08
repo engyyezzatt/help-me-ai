@@ -34,3 +34,42 @@ def app_data_dir() -> Path:
 def database_path() -> Path:
     """Return the path of the SQLite database file."""
     return app_data_dir() / "helpmeai.db"
+
+
+# ---- user settings --------------------------------------------------------------
+
+import json  # noqa: E402  (kept next to the settings code it serves)
+from dataclasses import asdict, dataclass  # noqa: E402
+
+DEFAULT_MODEL = "claude-opus-5-5"
+
+
+@dataclass
+class Settings:
+    """Settings the user can change in the app.
+
+    ``api_key`` may be left empty: the Anthropic SDK then uses the
+    ``ANTHROPIC_API_KEY`` environment variable or an ``ant auth login``
+    sign-in instead.
+    """
+
+    api_key: str = ""
+    model: str = DEFAULT_MODEL
+    effort: str = "medium"  # low | medium | high | xhigh | max
+
+
+def settings_path() -> Path:
+    return app_data_dir() / "settings.json"
+
+
+def load_settings() -> Settings:
+    try:
+        data = json.loads(settings_path().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return Settings()
+    known = {k: v for k, v in data.items() if k in Settings.__dataclass_fields__}
+    return Settings(**known)
+
+
+def save_settings(settings: Settings) -> None:
+    settings_path().write_text(json.dumps(asdict(settings), indent=2), encoding="utf-8")
