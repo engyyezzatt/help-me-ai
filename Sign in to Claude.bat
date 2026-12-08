@@ -13,7 +13,7 @@ if not exist ".venv\Scripts\python.exe" (
     exit /b 1
 )
 
-for /f "delims=" %%i in ('".venv\Scripts\python.exe" -c "from helpmeai.assistant.subscription import bundled_cli_path; print(bundled_cli_path() or '')"') do set "CLAUDE=%%i"
+for /f "delims=" %%i in ('.venv\Scripts\python.exe -m helpmeai.claude_path') do set "CLAUDE=%%i"
 if "%CLAUDE%"=="" (
     echo Couldn't find Claude Code inside Help Me AI. Run this in this folder and try again:
     echo     .venv\Scripts\python.exe -m pip install -e .
