@@ -29,7 +29,7 @@ from watchdog.events import FileSystemEvent, FileSystemEventHandler
 from watchdog.observers import Observer
 
 from .db import Database
-from .scanner import IGNORED_DIRS
+from .scanner import is_ignored_dir
 
 log = logging.getLogger(__name__)
 
@@ -44,7 +44,7 @@ DEBOUNCE_SECONDS = 2.0  # one event per file and kind within this window
 def is_ignored(path: str | PurePath) -> bool:
     """Return True for changes we don't want in the activity log."""
     p = PurePath(path)
-    if any(part in IGNORED_DIRS for part in p.parts):
+    if any(is_ignored_dir(part) for part in p.parts[:-1]):
         return True
     name = p.name
     return (

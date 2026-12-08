@@ -3,7 +3,7 @@
 How detection works:
 
 1. Walk each watched folder, skipping noisy folders such as
-   ``node_modules`` or ``.venv`` (see ``IGNORED_DIRS``).
+   ``node_modules`` or ``.venv`` (see ``is_ignored_dir``).
 2. A folder is a *project* if it contains a marker file such as
    ``.git``, ``pyproject.toml`` or ``package.json`` (see ``PROJECT_MARKERS``).
 3. Once a project is found, the scanner does not look for more projects
@@ -31,6 +31,15 @@ IGNORED_DIRS = frozenset({
     ".vscode", "dist", "build", "target", "bin", "obj", ".next", ".nuxt",
     "coverage", ".gradle", ".terraform",
 })
+
+# Folder name endings that are build output (e.g. ``helpmeai.egg-info``).
+IGNORED_DIR_SUFFIXES = (".egg-info",)
+
+
+def is_ignored_dir(name: str) -> bool:
+    """Return True for folders that are never worth scanning or indexing."""
+    return name in IGNORED_DIRS or name.endswith(IGNORED_DIR_SUFFIXES)
+
 
 # File or folder names that mark a project, and the kind they suggest.
 PROJECT_MARKERS: dict[str, str] = {
@@ -111,7 +120,7 @@ def find_project_folders(root: Path, max_depth: int = MAX_DEPTH) -> list[tuple[P
             subdirs = sorted(
                 (Path(e.path) for e in os.scandir(folder)
                  if e.is_dir(follow_symlinks=False)
-                 and e.name not in IGNORED_DIRS
+                 and not is_ignored_dir(e.name)
                  and not e.name.startswith(".")),
                 key=lambda p: p.name.lower(),
             )
@@ -131,7 +140,7 @@ def summarize_files(folder: Path) -> tuple[int, str | None]:
     count = 0
     newest = 0.0
     for dirpath, dirnames, filenames in os.walk(folder):
-        dirnames[:] = [d for d in dirnames if d not in IGNORED_DIRS]
+        dirnames[:] = [d for d in dirnames if not is_ignored_dir(d)]
         for name in filenames:
             count += 1
             try:

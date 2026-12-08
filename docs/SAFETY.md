@@ -16,10 +16,21 @@ approval. Changes are your job (with Claude Code); this app only reads.
 | A full scan leaves the watched folder exactly as it was. | `tests/test_service.py::test_scanning_does_not_write_to_watched_folder` |
 | Watching and refreshing leave the watched folder exactly as it was. | `tests/test_service.py::test_watching_does_not_write_to_watched_folder` |
 
+| The indexer opens files read-only and stores text only in the app database. | `indexer/parsers.py`, `indexer/index.py` |
+| Claude has exactly four tools: `list_projects`, `search_files`, `list_folder`, `read_file`. None can write, delete, move or run anything. | `assistant/tools.py`, `tests/test_assistant.py::test_tool_definitions_are_read_only` |
+| Claude's paths are resolved and must be inside a watched project. `..` tricks, outside paths and ignored folders (`node_modules`, `.git`, ...) are refused. | `WorkspaceTools.check_path`, `tests/test_assistant.py::test_paths_outside_projects_are_refused` |
+| Each read is capped at 400 lines / 40,000 characters. | `assistant/tools.py` |
+| Your API key stays on your PC (`settings.json` in the app data folder). | `config.py` |
+
+## What is sent to Claude
+
+When you ask a question, the Claude API receives your question, the
+conversation so far, and the results of the tools Claude chose to run: lists of
+projects and folders, matching passages, and the files it read. Nothing is
+sent until you ask, and whole projects are never uploaded.
+
 ## Rules for future steps
 
-- **Claude tools (Step 3 and 4)** will only be able to list, search and read
-  files inside watched folders. There will be no write, delete or shell tool.
 - **Suggested changes** become to-do items. You approve, edit or dismiss them,
   and hand them to Claude Code yourself.
 - **Anything new that touches the disk or runs a process** must be added to

@@ -4,9 +4,9 @@ A friendly desktop assistant that keeps an eye on your project folders and
 helps you follow up on them with Claude. It **reads** your work and helps you
 plan; you keep using Claude Code to make changes.
 
-![Dashboard](docs/images/dashboard-step2.png)
+![Dashboard](docs/images/dashboard-step3.png)
 
-## What it does today (Steps 1 and 2)
+## What it does today (Steps 1 to 3)
 
 - Pick one or more folders to watch.
 - Finds the projects inside them (Python, Node.js, .NET, Go, Rust, Java and more)
@@ -17,6 +17,11 @@ plan; you keep using Claude Code to make changes.
   and number of uncommitted files, kept up to date as you work.
 - **Project page:** click a project to see its file tree, the list of
   uncommitted Git changes, and its own activity history.
+- **Search index:** reads code, text, Markdown, PDF and Word files into a
+  local full-text index, kept up to date as files change. The dashboard shows
+  indexing progress and how many files are indexed.
+- **Ask about my projects:** chat with Claude about your work. Claude searches
+  and reads your files (read-only) and lists the files the answer came from.
 - Remembers your folders and the last 30 days of activity between runs.
 - Never changes your files. See [docs/SAFETY.md](docs/SAFETY.md).
 
@@ -37,6 +42,21 @@ python -m helpmeai
 
 A desktop window opens. Click **Add folder**, choose a folder that holds your
 projects, and they appear on the dashboard.
+
+### Connecting Claude
+
+The **Ask** page needs access to the Claude API. Pick one:
+
+- **Easiest:** sign in once with `ant auth login` (the Anthropic CLI). The app
+  picks it up automatically.
+- **Or** create an API key at [platform.claude.com](https://platform.claude.com)
+  and paste it into **Settings** (the gear icon). It is stored only on your PC,
+  in `%APPDATA%\HelpMeAI\settings.json`. Setting the `ANTHROPIC_API_KEY`
+  environment variable also works.
+
+The default model is Claude Opus 5.5. You can switch to Sonnet 5.5 or Haiku 5.5
+in Settings to make answers faster and cheaper. Only the passages Claude asks
+to search or read are sent to the API, not whole projects.
 
 To open it in your web browser instead (handy for debugging):
 

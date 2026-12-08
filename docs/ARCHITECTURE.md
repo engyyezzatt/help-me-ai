@@ -36,6 +36,8 @@ a real desktop window (through `pywebview`). All logic runs locally in Python.
 | `git_info.py` | Branch, last commit, uncommitted files, using an allowlist of read-only git commands. |
 | `watcher.py` | `ChangeRecorder` (filtering, debouncing, project lookup, logging) and `FolderWatcher` (watchdog observer). |
 | `filetree.py` | Builds the project file tree shown in the UI, capped at 3,000 items. |
+| `indexer/` | Parsers, chunker, FTS5 search index and the background index worker. |
+| `assistant/` | Claude's read-only tools and the conversation loop. |
 | `db.py` | SQLite schema and queries. Thread-safe (one shared connection behind a lock). |
 | `service.py` | App logic used by the UI. No UI code, so it is easy to test. |
 | `ui/app.py` | The NiceGUI pages and components. |
@@ -79,6 +81,10 @@ last_modified, scanned_at)`
 
 `file_events(id, project_id, path, rel_path, event, at)`
 
+`indexed_files(id, project_id, path, rel_path, size, mtime, chunk_count, error)`
+
+`chunks` (FTS5: `text, rel_path, file_id, project_id, start_line, end_line`)
+
 Rescans update projects in place (matched by path) so their ids, and their
 activity history, survive. Removing a watched folder deletes its rows (via
 `ON DELETE CASCADE`) but never touches the files on disk.
@@ -90,8 +96,45 @@ worker threads (`run.io_bound` for scans and refreshes) and the watchdog
 observer thread. They share one SQLite connection opened with
 `check_same_thread=False`, and every `Database` method holds an `RLock`.
 
+## Search index (Step 3)
+
+```
+watched files ──► parsers.py ──► chunker.py ──► index.py (SQLite FTS5)
+ (code, md,        extract text    60-line chunks     indexed_files + chunks
+  pdf, docx)                       10-line overlap    BM25 search
+                       ▲
+          worker.py: background thread, queue of project ids
+          (all projects on start, new folders, changed projects)
+```
+
+* **Parsers** read code and text as UTF-8 (max 2 MB, binary files skipped),
+  PDFs with PyMuPDF (a `[page N]` line before each page) and Word files with
+  Python's built-in `zipfile` + `xml.etree` (max 50 MB; no lxml, which
+  Windows Application Control can block). A file that fails to parse is recorded with its
+  error and doesn't stop indexing.
+* **Incremental:** a file is re-read only when its size or modification time
+  changed. Deleted files are dropped from the index.
+* **Search** quotes each word of the query and ORs them, ranked by BM25 with
+  file path matches weighted double. Quoting keeps user input from being read
+  as FTS syntax.
+
+## Ask about my projects (Step 3)
+
+`assistant/chat.py` runs a tool loop on the Claude Messages API:
+
+1. Send the conversation, a system prompt, and the four read-only tool
+   definitions from `assistant/tools.py`.
+2. If Claude responds with `tool_use`, run each tool locally and send back
+   `tool_result` blocks (errors go back with `is_error`). The full assistant
+   content is kept in the history, including thinking blocks.
+3. Repeat until Claude answers, up to 15 rounds.
+
+Defaults: model `claude-opus-5-5`, effort `medium`, `max_tokens` 16,000, and
+the server-side refusal fallback (`fallbacks: "default"`) on models that
+support it. Settings (key, model, effort) live in `settings.json`. A failed
+turn is rolled back from the history so the next question starts clean.
+
 ## Planned additions
 
-See [ROADMAP.md](ROADMAP.md). Next: an `indexer/` package (parsers and
-full-text search) and a `claude/` package (read-only tools and chat), then a
-`tasks` table for to-dos.
+See [ROADMAP.md](ROADMAP.md). Next: a `tasks` table and to-do UI, with Claude
+suggesting tasks and a "copy as Claude Code prompt" button.

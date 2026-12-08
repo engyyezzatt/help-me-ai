@@ -4,8 +4,8 @@
 | --- | --- | --- |
 | 1 | Skeleton app and folder scanner | ✅ Done |
 | 2 | Live dashboard | ✅ Done |
-| 3 | Indexing and "Ask about my projects" | Next |
-| 4 | To-dos, follow-ups and the safety guard | Planned |
+| 3 | Indexing and "Ask about my projects" | ✅ Done |
+| 4 | To-dos, follow-ups and the safety guard | Next |
 
 ## Step 1. Skeleton app and folder scanner ✅
 Desktop window, pick folders, detect projects and Git repos, store in SQLite.
@@ -18,10 +18,13 @@ recent activity feed, Git status and indexing progress.
 The "indexing progress" part moves to Step 3, where the index is built; the
 dashboard already shows a placeholder for it.
 
-## Step 3. Indexing and "Ask about my projects"
+## Step 3. Indexing and "Ask about my projects" ✅
 Parse code, Markdown, PDFs (PyMuPDF) and Word docs into chunks, search with
 SQLite FTS5, and send the best matches to Claude, which answers with sources.
 **Done when:** "what does the login flow do in project X?" gets a sourced answer.
+Built with a local tool loop: Claude gets four read-only tools (list projects,
+search, list folder, read file) that run on your PC, instead of receiving whole
+projects.
 
 ## Step 4. To-dos, follow-ups and the safety guard
 Claude suggests tasks and improvements per project. You approve, edit or
