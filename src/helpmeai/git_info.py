@@ -91,3 +91,42 @@ def read_git_info(repo: Path) -> GitInfo | None:
         last_commit_at=last_at,
         changed_files=changed,
     )
+
+
+@dataclass
+class ChangedFile:
+    """One line of ``git status``: a short status code and a path."""
+
+    status: str  # e.g. "M", "A", "D", "??" (untracked), "R" (renamed)
+    path: str
+
+
+_STATUS_LABELS = {
+    "M": "modified", "A": "added", "D": "deleted", "R": "renamed",
+    "C": "copied", "U": "conflict", "??": "untracked",
+}
+
+
+def status_label(code: str) -> str:
+    """Turn a git status code like ``"M"`` into a word like ``"modified"``."""
+    return _STATUS_LABELS.get(code, code)
+
+
+def changed_files(repo: Path, limit: int = 200) -> list[ChangedFile]:
+    """List files with uncommitted changes in ``repo`` (at most ``limit``)."""
+    if not is_git_repo(repo):
+        return []
+    out = _run_git(repo, "status", "--porcelain")
+    files: list[ChangedFile] = []
+    for line in (out or "").splitlines():
+        if len(line) < 4:
+            continue
+        code = line[:2].strip() or line[:2]
+        code = "??" if code == "??" else code[0]
+        path = line[3:]
+        if " -> " in path:  # renames show "old -> new"
+            path = path.split(" -> ", 1)[1]
+        files.append(ChangedFile(status=code, path=path.strip('"')))
+        if len(files) >= limit:
+            break
+    return files
