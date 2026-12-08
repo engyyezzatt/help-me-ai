@@ -7,22 +7,23 @@ Help Me AI is a single Python application. The window is drawn by
 a real desktop window (through `pywebview`). All logic runs locally in Python.
 
 ```
-┌─────────────── UI (src/helpmeai/ui/app.py) ───────────────┐
-│  Header · Watched folders drawer · Project cards          │
-└──────────────────────────┬────────────────────────────────┘
-                           │ calls
-┌──────────────────────────▼────────────────────────────────┐
-│  WorkspaceService (service.py)                            │
-│  add / remove / rescan folders, list projects             │
-└───────┬──────────────────────────────────────┬────────────┘
-        │ scans with                           │ stores in
-┌───────▼─────────────┐                ┌───────▼────────────┐
-│ scanner.py          │                │ db.py (SQLite)     │
-│  find projects      │                │  watched_folders   │
-│  count files        │                │  projects          │
-│ git_info.py         │                └────────────────────┘
-│  read-only git      │
-└─────────────────────┘
+┌──────────────────── UI (src/helpmeai/ui/app.py) ────────────────────┐
+│  Dashboard (/)              Project page (/project/{id})            │
+│  stats · project cards ·    summary · file tree · git changes ·     │
+│  activity feed              activity                                │
+│        ▲ 2-second timer: refresh_dirty_projects() + redraw          │
+└────────┼────────────────────────────────────────────────────────────┘
+         │
+┌────────▼──────────── WorkspaceService (service.py) ─────────────────┐
+│  folders · scanning · stats · activity · git changes · version      │
+└───┬───────────────┬────────────────────┬───────────────────┬────────┘
+    │               │                    │                   │
+┌───▼────────┐ ┌────▼───────────┐ ┌──────▼─────────┐ ┌───────▼───────┐
+│ scanner.py │ │ watcher.py     │ │ db.py (SQLite) │ │ filetree.py   │
+│ git_info.py│ │ watchdog →     │ │ watched_folders│ │ tree for UI   │
+│ (read-only)│ │ ChangeRecorder │ │ projects       │ └───────────────┘
+└────────────┘ └────────────────┘ │ file_events    │
+                                  └────────────────┘
 ```
 
 ## Modules
@@ -32,10 +33,12 @@ a real desktop window (through `pywebview`). All logic runs locally in Python.
 | `__main__.py` | Command-line entry point (`python -m helpmeai [--browser]`). |
 | `config.py` | Location of the app data folder and database. |
 | `scanner.py` | Walks a watched folder, detects projects by marker files, counts files. |
-| `git_info.py` | Reads branch, last commit and uncommitted changes using an allowlist of read-only git commands. |
-| `db.py` | SQLite schema and queries. |
+| `git_info.py` | Branch, last commit, uncommitted files, using an allowlist of read-only git commands. |
+| `watcher.py` | `ChangeRecorder` (filtering, debouncing, project lookup, logging) and `FolderWatcher` (watchdog observer). |
+| `filetree.py` | Builds the project file tree shown in the UI, capped at 3,000 items. |
+| `db.py` | SQLite schema and queries. Thread-safe (one shared connection behind a lock). |
 | `service.py` | App logic used by the UI. No UI code, so it is easy to test. |
-| `ui/app.py` | The NiceGUI page and its components. |
+| `ui/app.py` | The NiceGUI pages and components. |
 
 ## How a project is detected
 
@@ -49,6 +52,23 @@ or `Cargo.toml` (full list in `scanner.PROJECT_MARKERS`). The scanner:
    repo are not listed separately,
 4. treats the watched folder itself as a project if nothing else is found.
 
+## How live updates work
+
+1. `FolderWatcher` runs a `watchdog` observer (a background thread) on each
+   watched folder. Windows tells it about every created, modified, deleted
+   or moved file.
+2. `ChangeRecorder.record` drops noise (ignored folders, editor temp files
+   like `~$doc.docx` or `.swp`), drops repeats of the same file and kind
+   within 2 seconds, finds the owning project by the longest matching path,
+   writes a row to `file_events`, marks the project *dirty*, and bumps
+   `service.version`.
+3. Each open page has a 2-second `ui.timer`. It calls
+   `service.refresh_dirty_projects()` in a worker thread, which re-reads Git
+   state and file counts only for projects that changed, then redraws the
+   page's views if `service.version` moved.
+
+Activity older than 30 days is deleted when the app starts.
+
 ## Data model
 
 `watched_folders(id, path, added_at)`
@@ -57,18 +77,21 @@ or `Cargo.toml` (full list in `scanner.PROJECT_MARKERS`). The scanner:
 git_last_commit_msg, git_last_commit_at, git_changed_files, file_count,
 last_modified, scanned_at)`
 
-Each rescan of a folder replaces that folder's project rows. Removing a
-watched folder deletes its rows (via `ON DELETE CASCADE`) but never touches
-the files on disk.
+`file_events(id, project_id, path, rel_path, event, at)`
+
+Rescans update projects in place (matched by path) so their ids, and their
+activity history, survive. Removing a watched folder deletes its rows (via
+`ON DELETE CASCADE`) but never touches the files on disk.
 
 ## Threading
 
-Scanning can take a few seconds on big folders, so the UI runs it with
-`nicegui.run.io_bound`, which uses a worker thread. The SQLite connection is
-opened with `check_same_thread=False` for this reason.
+Three kinds of thread touch the database: the UI event loop, NiceGUI's
+worker threads (`run.io_bound` for scans and refreshes) and the watchdog
+observer thread. They share one SQLite connection opened with
+`check_same_thread=False`, and every `Database` method holds an `RLock`.
 
 ## Planned additions
 
-See [ROADMAP.md](ROADMAP.md). In short: a `watcher.py` (file change events),
-an `indexer/` package (parsers and full-text search), a `claude/` package
-(read-only tools and chat), and a `tasks` table for to-dos.
+See [ROADMAP.md](ROADMAP.md). Next: an `indexer/` package (parsers and
+full-text search) and a `claude/` package (read-only tools and chat), then a
+`tasks` table for to-dos.

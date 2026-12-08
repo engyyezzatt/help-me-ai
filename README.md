@@ -4,16 +4,20 @@ A friendly desktop assistant that keeps an eye on your project folders and
 helps you follow up on them with Claude. It **reads** your work and helps you
 plan; you keep using Claude Code to make changes.
 
-![Dashboard](docs/images/dashboard-step1.png)
+![Dashboard](docs/images/dashboard-step2.png)
 
-## What it does today (Step 1)
+## What it does today (Steps 1 and 2)
 
 - Pick one or more folders to watch.
 - Finds the projects inside them (Python, Node.js, .NET, Go, Rust, Java and more)
   and any Git repositories.
+- **Live dashboard:** summary tiles, project cards and a recent activity feed
+  that updates within a couple of seconds of you saving a file.
 - Shows each project's type, file count, last change, Git branch, last commit
-  and number of uncommitted files.
-- Remembers your folders between runs.
+  and number of uncommitted files, kept up to date as you work.
+- **Project page:** click a project to see its file tree, the list of
+  uncommitted Git changes, and its own activity history.
+- Remembers your folders and the last 30 days of activity between runs.
 - Never changes your files. See [docs/SAFETY.md](docs/SAFETY.md).
 
 See [docs/ROADMAP.md](docs/ROADMAP.md) for what is coming next.

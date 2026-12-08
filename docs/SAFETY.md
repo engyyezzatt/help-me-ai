@@ -9,9 +9,12 @@ approval. Changes are your job (with Claude Code); this app only reads.
 | --- | --- |
 | The app writes only to its own data folder (`%APPDATA%\HelpMeAI`). | `config.py` |
 | The scanner only lists folders and reads timestamps. | `scanner.py` |
+| The file watcher only *receives* change notifications from the operating system. It never opens files in watched folders. | `watcher.py` |
+| The file tree only lists folders. | `filetree.py` |
 | Git is limited to `rev-parse`, `log` and `status`. Any other command raises `PermissionError` before a process starts. | `git_info.READ_ONLY_COMMANDS`, tested in `tests/test_git_safety.py` |
 | Removing a watched folder only forgets it; files stay on disk. | `db.remove_folder`, tested in `tests/test_service.py` |
 | A full scan leaves the watched folder exactly as it was. | `tests/test_service.py::test_scanning_does_not_write_to_watched_folder` |
+| Watching and refreshing leave the watched folder exactly as it was. | `tests/test_service.py::test_watching_does_not_write_to_watched_folder` |
 
 ## Rules for future steps
 

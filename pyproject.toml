@@ -4,13 +4,14 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "helpmeai"
-version = "0.1.0"
+version = "0.2.0"
 description = "A friendly desktop assistant that watches your project folders and helps you follow up on them with Claude."
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
     "nicegui>=4.1",
     "pywebview>=6.2",
+    "watchdog>=6.0",
 ]
 
 [project.optional-dependencies]
