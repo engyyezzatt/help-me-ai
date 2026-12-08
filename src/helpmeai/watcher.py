@@ -5,7 +5,8 @@ There are two parts:
 * ``ChangeRecorder`` holds the logic. It decides whether a change is worth
   recording (skipping things like ``node_modules`` and editor temp files),
   works out which project the file belongs to, drops duplicate events that
-  arrive in quick bursts, writes the change to the activity log, and marks
+  arrive in quick bursts (including the "modified" that follows a
+  "created" on Windows), writes the change to the activity log, and marks
   the project as needing a Git refresh. It has no threads, so it is easy to
   test.
 * ``FolderWatcher`` connects ``ChangeRecorder`` to the ``watchdog``
@@ -98,6 +99,12 @@ class ChangeRecorder:
         with self._lock:
             last = self._recent.get(key)
             if last is not None and now - last < DEBOUNCE_SECONDS:
+                return False
+            # Windows reports "created" then "modified" when a new file is
+            # written. Treat the follow-up "modified" as part of the create.
+            created = self._recent.get((path, "created"))
+            if event_type == "modified" and created is not None \
+                    and now - created < DEBOUNCE_SECONDS:
                 return False
             self._recent[key] = now
             if len(self._recent) > 5000:  # keep memory small

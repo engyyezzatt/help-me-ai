@@ -130,3 +130,16 @@ def test_refresh_updates_git_counts(setup):
     assert p.git_changed_files == 1
     [changed] = service.git_changes(p.id)
     assert changed.status == "??" and changed.path == "b.py"
+
+
+def test_modified_right_after_created_is_merged(setup):
+    root, db, _ = setup
+    clock = FakeClock()
+    rec = ChangeRecorder(db, clock=clock)
+    f = str(root / "proj" / "new.py")
+    assert rec.record("created", f)
+    clock.t = 0.1
+    assert not rec.record("modified", f)
+    clock.t = 5
+    assert rec.record("modified", f)
+    assert [e.event for e in db.recent_events()] == ["modified", "created"]
