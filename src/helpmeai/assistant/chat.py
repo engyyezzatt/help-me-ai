@@ -44,6 +44,11 @@ file contents, list folders and read files. You cannot change files or run anyth
 the user makes changes themselves with Claude Code. When they ask for a change, \
 explain what should change and where, and offer a ready-to-use prompt for Claude Code.
 
+You can also keep their to-do list: list_tasks shows it, and propose_task saves a \
+suggestion that the user approves on the Tasks page. Use propose_task when they ask \
+for to-dos, next steps or improvements, then tell them the suggestions are waiting \
+for review.
+
 Answer from the files, not from guesses: search or read before you state how \
 something works. Mention the files you relied on, with line numbers where useful, \
 like `src/app.py` (lines 10-40). If the files don't contain the answer, say so. \
@@ -71,6 +76,10 @@ def describe_step(name: str, args: dict[str, Any]) -> str:
         return f"Read {args.get('path', '')}"
     if name == "list_folder":
         return f"Listed {args.get('path', '')}"
+    if name == "propose_task":
+        return f"Suggested task: {args.get('title', '')}"
+    if name == "list_tasks":
+        return "Checked the task list"
     return "Listed projects"
 
 
@@ -78,7 +87,7 @@ class Assistant:
     """One conversation. Keeps its own history between questions."""
 
     def __init__(self, tools: WorkspaceTools, settings: Settings,
-                 client: anthropic.Anthropic | None = None):
+                 client: anthropic.Anthropic | None = None, system_prompt: str = SYSTEM_PROMPT):
         self.tools = tools
         self.settings = settings
         self.client = client or (
@@ -86,6 +95,7 @@ class Assistant:
             else anthropic.Anthropic()  # env var or `ant auth login`
         )
         self.messages: list[dict[str, Any]] = []
+        self.system_prompt = system_prompt
 
     def reset(self) -> None:
         self.messages = []
@@ -94,7 +104,7 @@ class Assistant:
         kwargs: dict[str, Any] = dict(
             model=self.settings.model,
             max_tokens=MAX_TOKENS,
-            system=SYSTEM_PROMPT,
+            system=self.system_prompt,
             tools=TOOL_DEFINITIONS,
             messages=self.messages,
             output_config={"effort": self.settings.effort},
@@ -192,3 +202,28 @@ class Assistant:
                     if path not in seen:
                         seen.add(path)
                         reply.sources.append(Source(path, path))
+
+
+SUGGEST_PROMPT = """\
+Review the project "{name}" (id {id}, folder {path}) and suggest what the user \
+should do next.
+
+What I know right now:
+{context}
+
+Look at the code and docs as much as you need (README, TODOs, recent changes, \
+uncommitted files, requirements in docs or PDFs). Then call propose_task for each \
+of the 3 to 6 most useful tasks: follow-ups on recent work, bugs or risks you \
+found, missing tests or docs, and improvements. Don't repeat tasks already on the \
+list. Finish with a two or three sentence summary of the project's state."""
+
+
+def suggestion_request(project, recent: list[str], changes: list[str], tasks: list[str]) -> str:
+    """Build the message that asks Claude to review one project."""
+    context = [
+        "Recent file activity:\n" + ("\n".join(recent) or "(none recorded)"),
+        "Uncommitted Git changes:\n" + ("\n".join(changes) or "(none, or not a Git repo)"),
+        "Current tasks:\n" + ("\n".join(tasks) or "(none yet)"),
+    ]
+    return SUGGEST_PROMPT.format(name=project.name, id=project.id, path=project.path,
+                                 context="\n\n".join(context))

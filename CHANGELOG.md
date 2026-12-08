@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.4.0 (Step 4)
+- Tasks: a to-do board per project and across all projects (To do, In
+  progress, Done), with kinds (task, improvement, bug, follow-up), priorities,
+  details and related files. Add, edit, move, dismiss and delete.
+- "Suggest tasks with Claude": Claude reviews a project (recent activity,
+  uncommitted changes, code and docs) and proposes tasks, which wait for your
+  approval. The Ask chat can suggest tasks too.
+- "Claude Code prompt" on every task: a ready-to-paste prompt for Claude Code.
+- Tasks tab on each project page, a Tasks badge for suggestions waiting, and an
+  "Open tasks" dashboard tile.
+- Safety guard tests: a static scan of the codebase for write, delete and run
+  calls, and an end-to-end check that a full workflow leaves watched folders
+  byte-for-byte unchanged.
+
 ## 0.3.0 (Step 3)
 - Search index: code, text, Markdown, PDF (PyMuPDF) and Word (built-in zip/XML reader)
   files are split into line-numbered chunks and stored in SQLite FTS5.

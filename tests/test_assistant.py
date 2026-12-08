@@ -30,7 +30,8 @@ def tools(tmp_path):
 
 def test_tool_definitions_are_read_only():
     names = {t["name"] for t in TOOL_DEFINITIONS}
-    assert names == {"list_projects", "search_files", "list_folder", "read_file"}
+    assert names == {"list_projects", "search_files", "list_folder", "read_file",
+                     "list_tasks", "propose_task"}
 
 
 def test_read_file_pages_with_line_numbers(tools):

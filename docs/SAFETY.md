@@ -21,6 +21,13 @@ approval. Changes are your job (with Claude Code); this app only reads.
 | Claude's paths are resolved and must be inside a watched project. `..` tricks, outside paths and ignored folders (`node_modules`, `.git`, ...) are refused. | `WorkspaceTools.check_path`, `tests/test_assistant.py::test_paths_outside_projects_are_refused` |
 | Each read is capped at 400 lines / 40,000 characters. | `assistant/tools.py` |
 | Your API key stays on your PC (`settings.json` in the app data folder). | `config.py` |
+| Tasks live in the app database. Claude's `propose_task` tool only adds a row with status `suggested`; it becomes a to-do only when you approve it. | `tasks.py`, `assistant/tools.py`, `tests/test_tasks.py` |
+| **Safety guard (static):** every module is parsed, and any call that writes, deletes, moves or runs something (`write_text`, `unlink`, `os.remove`, `shutil.*`, `subprocess.*`, `open(..., "w")`, ...) fails the tests unless it is on a short, documented allowlist. | `tests/test_safety_guard.py` |
+| **Safety guard (end to end):** a full run (scan, watch, index, Claude reading files and suggesting tasks, managing tasks) leaves every file in the watched folder byte-for-byte unchanged. | `tests/test_safety_guard.py::test_full_workflow_leaves_watched_folder_untouched` |
+
+The allowlist today has two entries: `config.py` (creates and writes the app's
+own data folder) and `git_info.py` (runs only `git rev-parse`, `log` and
+`status`, and uses `shutil.which` to find git).
 
 ## What is sent to Claude
 
@@ -29,9 +36,10 @@ conversation so far, and the results of the tools Claude chose to run: lists of
 projects and folders, matching passages, and the files it read. Nothing is
 sent until you ask, and whole projects are never uploaded.
 
-## Rules for future steps
+## Rules for future changes
 
 - **Suggested changes** become to-do items. You approve, edit or dismiss them,
   and hand them to Claude Code yourself.
 - **Anything new that touches the disk or runs a process** must be added to
-  this document and covered by a test before it is merged.
+  this document, to the allowlist in `tests/test_safety_guard.py` with a
+  reason, and covered by a test before it is merged.

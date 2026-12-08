@@ -6,6 +6,8 @@ Pages:
 * ``/project/{id}``: one project's file tree, uncommitted Git changes and
   recent activity.
 * ``/ask``: chat with Claude about your projects, with sources.
+* ``/tasks``: to-dos, improvements and follow-ups; Claude's suggestions wait
+  here for approval. Each project page also has a Tasks tab.
 
 The header has a Settings dialog for the Anthropic API key and model.
 
@@ -26,6 +28,7 @@ from ..db import Database, FileEvent, ProjectRow
 from ..filetree import build_tree
 from ..git_info import status_label
 from ..service import WorkspaceService
+from . import tasks_view
 
 service = WorkspaceService(Database(database_path()))
 app.on_startup(service.start_watching)
@@ -121,11 +124,17 @@ def page_header(back: bool = False, active: str = "dashboard") -> None:
                 .props("flat round").tooltip("Back to dashboard")
         ui.icon("auto_awesome", size="md").classes("text-primary")
         ui.label("Help Me AI").classes("text-xl font-semibold mr-6")
+        waiting = service.tasks.counts().get("suggested", 0)
         for key, label, icon, target in (("dashboard", "Dashboard", "dashboard", "/"),
+                                         ("tasks", "Tasks", "checklist", "/tasks"),
                                          ("ask", "Ask", "forum", "/ask")):
             btn = ui.button(label, icon=icon, on_click=lambda t=target: ui.navigate.to(t)).props("flat")
             if key == active:
                 btn.classes("bg-indigo-1")
+            if key == "tasks" and waiting:
+                with btn:
+                    ui.badge(str(waiting), color="red").props("floating").tooltip(
+                        "Suggestions waiting for review")
         ui.space()
         ui.button("Rescan all", icon="refresh", on_click=rescan_all).props("flat")
         ui.button(icon="settings", on_click=settings_dialog).props("flat round").tooltip("Settings")
@@ -146,7 +155,7 @@ def activity_row(e: FileEvent, show_project: bool = True) -> None:
 # ---- dashboard -------------------------------------------------------------------
 
 def stat_tile(label: str, value: str, icon: str) -> None:
-    with ui.card().classes("min-w-40 grow"):
+    with ui.card().classes("min-w-32 grow"):
         with ui.row().classes("items-center no-wrap gap-3"):
             ui.icon(icon, size="md").classes("text-primary")
             with ui.column().classes("gap-0"):
@@ -157,12 +166,14 @@ def stat_tile(label: str, value: str, icon: str) -> None:
 @ui.refreshable
 def stats_view() -> None:
     s = service.stats()
-    with ui.row().classes("w-full gap-4"):
+    with ui.grid().classes("w-full gap-4 grid-cols-3 xl:grid-cols-6"):
         stat_tile("Projects", str(s.projects), "folder_special")
         stat_tile("Git repositories", str(s.git_repos), "commit")
         stat_tile("File changes today", str(s.changes_today), "bolt")
         stat_tile("Uncommitted files", str(s.uncommitted_files), "pending_actions")
         stat_tile("Indexed files", f"{s.indexed_files:,}", "manage_search")
+        stat_tile(f"Open tasks · {s.suggested_tasks} to review" if s.suggested_tasks else "Open tasks",
+                  str(s.open_tasks), "checklist")
     with ui.row().classes("items-center gap-4 text-xs text-grey-7"):
         with ui.row().classes("items-center gap-1"):
             ui.icon("circle", size="10px").classes("text-green-6" if s.watching else "text-grey-5")
@@ -362,6 +373,11 @@ def project_page(project_id: int) -> None:
                 ui.label(f.path).classes("text-sm break-all")
 
     @ui.refreshable
+    def project_tasks() -> None:
+        tasks_view.suggestions(service, project_id, project_tasks.refresh)
+        tasks_view.board(service, project_id, project_tasks.refresh)
+
+    @ui.refreshable
     def activity() -> None:
         events = service.recent_activity(100, project_id)
         if not events:
@@ -380,6 +396,7 @@ def project_page(project_id: int) -> None:
             files_tab = ui.tab("Files", icon="account_tree")
             changes_tab = ui.tab("Uncommitted changes", icon="difference")
             activity_tab = ui.tab("Activity", icon="history")
+            tasks_tab = ui.tab("Tasks", icon="checklist")
         with ui.tab_panels(tabs, value=files_tab).classes("w-full"):
             with ui.tab_panel(files_tab):
                 nodes, truncated = build_tree(Path(p.path))
@@ -394,7 +411,56 @@ def project_page(project_id: int) -> None:
                     ui.label("This project isn't a Git repository.").classes("text-sm text-grey-7")
             with ui.tab_panel(activity_tab):
                 activity()
-    live_refresh(summary, changes, activity)
+            with ui.tab_panel(tasks_tab):
+                with ui.row().classes("gap-2 mb-2"):
+                    ui.button("Add task", icon="add",
+                              on_click=lambda: tasks_view.edit_dialog(service, None, project_tasks.refresh,
+                                                                      project_id)).props("outline")
+                    ui.button("Suggest tasks with Claude", icon="auto_awesome",
+                              on_click=lambda: tasks_view.suggest_with_claude(
+                                  service, project_id, project_tasks.refresh))
+                project_tasks()
+    live_refresh(summary, changes, activity, project_tasks)
+
+
+# ---- tasks ----------------------------------------------------------------------------
+
+@ui.page("/tasks")
+def tasks_page() -> None:
+    page_header(active="tasks")
+    state = {"project": 0}
+
+    @ui.refreshable
+    def content() -> None:
+        pid = state["project"] or None
+        tasks_view.suggestions(service, pid, content.refresh)
+        tasks_view.board(service, pid, content.refresh)
+
+    async def suggest() -> None:
+        if not state["project"]:
+            ui.notify("Pick a project first, then Claude can review it.", type="warning")
+            return
+        await tasks_view.suggest_with_claude(service, state["project"], content.refresh)
+
+    def pick(e) -> None:
+        state["project"] = e.value
+        content.refresh()
+
+    with ui.column().classes("w-full p-4 gap-4"):
+        with ui.row().classes("items-center w-full gap-3"):
+            ui.label("Tasks").classes("text-2xl font-semibold")
+            ui.select({0: "All projects", **{p.id: p.name for p in service.projects()}},
+                      value=0, on_change=pick).props("dense outlined").classes("w-56")
+            ui.space()
+            ui.button("Add task", icon="add",
+                      on_click=lambda: tasks_view.edit_dialog(service, None, content.refresh,
+                                                              state["project"] or None)).props("outline")
+            ui.button("Suggest tasks with Claude", icon="auto_awesome", on_click=suggest)
+        ui.label("Claude's ideas arrive as suggestions. Nothing becomes a to-do until you approve "
+                 "it, and the app never changes your files: use \"Claude Code prompt\" to hand a "
+                 "task to Claude Code.").classes("text-xs text-grey-7")
+        content()
+    live_refresh(content)
 
 
 # ---- ask ------------------------------------------------------------------------------
@@ -402,6 +468,7 @@ def project_page(project_id: int) -> None:
 EXAMPLE_QUESTIONS = (
     "What does each of my projects do?",
     "What changed recently, and what should I follow up on?",
+    "Suggest to-dos and improvements for my projects.",
     "Summarise the requirements in the docs and PDFs.",
     "Where is the configuration loaded, and how?",
 )
