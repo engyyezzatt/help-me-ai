@@ -17,7 +17,7 @@ approval. Changes are your job (with Claude Code); this app only reads.
 | Watching and refreshing leave the watched folder exactly as it was. | `tests/test_service.py::test_watching_does_not_write_to_watched_folder` |
 
 | The indexer opens files read-only and stores text only in the app database. | `indexer/parsers.py`, `indexer/index.py` |
-| Claude has exactly four tools: `list_projects`, `search_files`, `list_folder`, `read_file`. None can write, delete, move or run anything. | `assistant/tools.py`, `tests/test_assistant.py::test_tool_definitions_are_read_only` |
+| Claude has exactly six tools: `list_projects`, `search_files`, `list_folder`, `read_file`, `list_tasks` and `propose_task` (which only adds a suggestion to the app database). None can write to your files, delete, move or run anything. | `assistant/tools.py`, `tests/test_assistant.py::test_tool_definitions_are_read_only` |
 | Claude's paths are resolved and must be inside a watched project. `..` tricks, outside paths and ignored folders (`node_modules`, `.git`, ...) are refused. | `WorkspaceTools.check_path`, `tests/test_assistant.py::test_paths_outside_projects_are_refused` |
 | Each read is capped at 400 lines / 40,000 characters. | `assistant/tools.py` |
 | Your API key stays on your PC (`settings.json` in the app data folder). | `config.py` |
@@ -25,9 +25,13 @@ approval. Changes are your job (with Claude Code); this app only reads.
 | **Safety guard (static):** every module is parsed, and any call that writes, deletes, moves or runs something (`write_text`, `unlink`, `os.remove`, `shutil.*`, `subprocess.*`, `open(..., "w")`, ...) fails the tests unless it is on a short, documented allowlist. | `tests/test_safety_guard.py` |
 | **Safety guard (end to end):** a full run (scan, watch, index, Claude reading files and suggesting tasks, managing tasks) leaves every file in the watched folder byte-for-byte unchanged. | `tests/test_safety_guard.py::test_full_workflow_leaves_watched_folder_untouched` |
 
-The allowlist today has two entries: `config.py` (creates and writes the app's
-own data folder) and `git_info.py` (runs only `git rev-parse`, `log` and
-`status`, and uses `shutil.which` to find git).
+The allowlist today has four entries: `config.py` (creates and writes the app's
+own data folder), `__main__.py` (the log file in the app data folder),
+`git_info.py` (runs only `git rev-parse`, `log` and `status`, and uses
+`shutil.which` to find git) and `assistant/claude_login.py` (runs only the
+app's bundled Claude Code with `auth status --json`, which is read-only, or
+`auth login --claudeai`, which opens the sign-in window; any other command
+raises `PermissionError`, see `tests/test_claude_login.py`).
 
 ## Using your Claude subscription (Claude Code)
 

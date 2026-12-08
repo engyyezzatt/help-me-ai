@@ -25,6 +25,7 @@ from pathlib import Path
 
 from .assistant.chat import Assistant, Reply, suggestion_request
 from .assistant.tools import WorkspaceTools
+from .assistant.usage import UsageTracker
 from .config import load_settings
 from .db import Database, FileEvent, ProjectRow, WatchedFolder
 from .indexer.index import IndexStats, SearchIndex
@@ -62,6 +63,7 @@ class WorkspaceService:
         self.index.remove_orphans()
         self.indexer = IndexWorker(db, self.index, on_change=self._bump)
         self.tasks = TaskStore(db)
+        self.usage = UsageTracker()  # tokens used and plan limit, this session
         self.tools = WorkspaceTools(db, self.index, self.tasks)
         cutoff = datetime.now(timezone.utc) - timedelta(days=EVENT_RETENTION_DAYS)
         db.prune_events(cutoff.isoformat(timespec="seconds"))
@@ -177,6 +179,10 @@ class WorkspaceService:
         from .assistant.subscription import SubscriptionAssistant
         return SubscriptionAssistant(self.tools, settings)
 
+    def record_usage(self, reply) -> None:
+        """Add a reply's token usage and plan limit to the session totals."""
+        self.usage.record(getattr(reply, "usage", None), getattr(reply, "plan", None))
+
     # ---- tasks ----------------------------------------------------------------
 
     def task_list(self, project_id: int | None = None,
@@ -218,6 +224,7 @@ class WorkspaceService:
                    if t.status != "dismissed"]
         chat = assistant or self.new_assistant()
         reply = chat.ask(suggestion_request(project, recent, changes, current), on_step)
+        self.record_usage(reply)
         new = [t for t in self.tasks.list(project_id) if t.id not in before]
         self._bump()
         return reply, new

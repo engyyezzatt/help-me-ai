@@ -24,6 +24,7 @@ import anthropic
 
 from ..config import Settings
 from .tools import TOOL_DEFINITIONS, ToolError, WorkspaceTools
+from .usage import PlanLimit, Usage
 
 log = logging.getLogger(__name__)
 
@@ -67,6 +68,8 @@ class Reply:
     sources: list[Source] = field(default_factory=list)
     steps: list[str] = field(default_factory=list)  # e.g. 'Searched for "login"'
     error: bool = False
+    usage: Usage | None = None      # tokens used for this question
+    plan: PlanLimit | None = None  # plan limit, when the subscription reports it
 
 
 def describe_step(name: str, args: dict[str, Any]) -> str:
@@ -117,12 +120,13 @@ class Assistant:
         """Answer one question. ``on_step`` is called as each tool runs."""
         checkpoint = len(self.messages)
         self.messages.append({"role": "user", "content": question})
-        reply = Reply(text="")
+        reply = Reply(text="", usage=Usage())
         seen_sources: set[str] = set()
 
         try:
             for _ in range(MAX_TOOL_ROUNDS):
                 response = self._create()
+                reply.usage.add_call(getattr(response, "usage", None))
                 # Keep every block (including thinking) so the next request is valid.
                 self.messages.append({"role": "assistant", "content": response.content})
 

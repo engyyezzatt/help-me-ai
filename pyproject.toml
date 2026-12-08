@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "helpmeai"
-version = "0.5.1"
+version = "0.6.0"
 description = "A friendly desktop assistant that watches your project folders and helps you follow up on them with Claude."
 readme = "README.md"
 requires-python = ">=3.11"

@@ -6,6 +6,8 @@
 | 2 | Live dashboard | ✅ Done |
 | 3 | Indexing and "Ask about my projects" | ✅ Done |
 | 4 | To-dos, follow-ups and the safety guard | ✅ Done |
+| 5 | Desktop polish: launcher, icon, subscription sign-in | ✅ Done |
+| 6 | Friendlier UI and the usage bar | ✅ Done |
 
 ## Step 1. Skeleton app and folder scanner ✅
 Desktop window, pick folders, detect projects and Git repos, store in SQLite.
@@ -31,6 +33,11 @@ Claude suggests tasks and improvements per project. You approve, edit or
 dismiss them, and can copy any task as a ready-made Claude Code prompt.
 **Done when:** every project has a to-do list you control, and the app has no
 code path that writes to project folders.
+
+## Step 6. Friendlier UI and the usage bar ✅
+Sidebar navigation, a greeting and plain-language summary, colourful tiles,
+friendlier project cards and activity timeline, chat bubbles, Sign in to
+Claude from the app, and tokens per question, context used and plan limit.
 
 ## Ideas for later
 - Daily summary: what changed in each project since yesterday, and what's next.
